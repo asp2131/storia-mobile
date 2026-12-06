@@ -34,6 +34,16 @@ class BookRepository {
     String bookId, {
     bool publishedOnly = false,
   }) async {
+    final data = await getBookJson(bookId, publishedOnly: publishedOnly);
+    return data == null ? null : Book.fromJson(data);
+  }
+
+  /// The raw book row with pages, exactly as [Book.fromJson] reads it.
+  /// Offline saving stores this payload as-is.
+  Future<Map<String, dynamic>?> getBookJson(
+    String bookId, {
+    bool publishedOnly = false,
+  }) async {
     var query = _supabase
         .from('books')
         .select(
@@ -42,11 +52,6 @@ class BookRepository {
         .eq('id', bookId);
     if (publishedOnly) query = query.eq('is_published', true);
     final data = await query.maybeSingle();
-
-    if (data == null) {
-      return null;
-    }
-
-    return Book.fromJson(Map<String, dynamic>.from(data));
+    return data == null ? null : Map<String, dynamic>.from(data);
   }
 }

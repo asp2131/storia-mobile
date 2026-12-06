@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,8 @@ import '../../data/providers.dart';
 import '../child/data/child_profile_providers.dart';
 import '../reader/data/reading_checkpoint_provider.dart';
 import '../reader/domain/reading_checkpoint.dart';
+import '../offline/offline_providers.dart';
+import '../offline/offline_save_chip.dart';
 import 'library_providers.dart';
 import '../../core/media/reader_media_source.dart';
 
@@ -57,7 +60,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final booksAsync = ref.watch(bookLibraryProvider);
+    final catalogAsync = ref.watch(libraryCatalogProvider);
+    // Back online: swap saved-only books for the full catalog and resume any
+    // save that stopped.
+    ref.listen(connectivityProvider, (_, next) {
+      final online =
+          next.valueOrNull?.any((r) => r != ConnectivityResult.none) ?? false;
+      if (!online) return;
+      final catalog = ref.read(libraryCatalogProvider);
+      if (catalog.hasError || (catalog.valueOrNull?.offline ?? false)) {
+        ref.invalidate(libraryCatalogProvider);
+      }
+      ref.read(offlineDownloadsProvider.notifier).retryFailed();
+    });
 
     return Scaffold(
       backgroundColor: LoratoneLibraryColors.paper,
@@ -66,14 +81,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           Positioned.fill(
             child: SafeArea(
               bottom: false,
-              child: booksAsync.when(
-                data: (books) => switch (_tab) {
+              child: catalogAsync.when(
+                data: (catalog) => switch (_tab) {
                   _LibraryTab.library => _LibraryHome(
-                    books: books,
+                    books: catalog.books,
+                    offline: catalog.offline,
                     onOpenBook: _openBook,
                   ),
                   _LibraryTab.shelf => _ShelfView(
-                    books: books,
+                    books: catalog.books,
                     onOpenBook: _openBook,
                   ),
                 },
@@ -86,7 +102,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   title: 'Our books could not load',
                   body: 'Check your connection and try again.',
                   actionLabel: 'Try again',
-                  onAction: () => ref.invalidate(bookLibraryProvider),
+                  onAction: () => ref.invalidate(libraryCatalogProvider),
                 ),
               ),
             ),
@@ -114,7 +130,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 // ── Library tab ─────────────────────────────────────────────────────────
 
 class _LibraryHome extends ConsumerStatefulWidget {
-  const _LibraryHome({required this.books, required this.onOpenBook});
+  const _LibraryHome({
+    required this.books,
+    required this.onOpenBook,
+    this.offline = false,
+  });
+
+  /// No network: [books] are the saved books only.
+  final bool offline;
 
   final List<Book> books;
   final ValueChanged<String> onOpenBook;
@@ -175,6 +198,7 @@ class _LibraryHomeState extends ConsumerState<_LibraryHome> {
           onSearchChanged: (value) => setState(() => _query = value),
           onSearchToggle: _toggleSearch,
         ),
+        if (widget.offline) const _OfflineBanner(),
         if (books.isEmpty)
           const _LibraryMessage(
             title: 'New books are on the way',
@@ -218,11 +242,59 @@ class _LibraryHomeState extends ConsumerState<_LibraryHome> {
               ],
             ),
           ),
-          const _ComicsBanner(),
+          // Its button opens the web; nothing to show without a network.
+          if (!widget.offline) const _ComicsBanner(),
           const _SectionTitle('All books'),
           _BookGrid(books: books, onOpenBook: widget.onOpenBook),
+          if (widget.offline)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+              child: Text(
+                "More books when you're back online.",
+                textAlign: TextAlign.center,
+                style: libraryBody(
+                  size: 13,
+                  color: LoratoneLibraryColors.inkMuted,
+                ),
+              ),
+            ),
         ],
       ],
+    );
+  }
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: LoratoneLibraryColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: LoratoneLibraryColors.cardShadow,
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              color: LoratoneLibraryColors.blue,
+              size: 22,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'No wifi. Your saved books are ready.',
+                style: libraryBody(size: 14, weight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -334,102 +406,108 @@ class _Hero extends StatelessWidget {
         ? ((checkpoint.pageIndex + 1) / book.pageCount).clamp(0.0, 1.0)
         : 0.0;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Semantics(
-        button: true,
-        label:
-            '${isResume ? 'Keep listening' : 'Start listening'}: '
-            '${book.title}',
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: () => onOpenBook(book.id),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: LoratoneLibraryColors.surface,
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: LoratoneLibraryColors.cardShadow,
-            ),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 180,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _CoverArt(
-                        book: book,
-                        tint: LoratoneLibraryColors.yellow,
-                        fallbackAsset: _kCloudReader,
+    final card = Semantics(
+      button: true,
+      label:
+          '${isResume ? 'Keep listening' : 'Start listening'}: '
+          '${book.title}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => onOpenBook(book.id),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: LoratoneLibraryColors.surface,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: LoratoneLibraryColors.cardShadow,
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 180,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _CoverArt(
+                      book: book,
+                      tint: LoratoneLibraryColors.yellow,
+                      fallbackAsset: _kCloudReader,
+                    ),
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      child: _Pill(
+                        label: isResume ? 'Keep listening' : 'Start listening',
+                        leading: const _EqBars(),
                       ),
-                      Positioned(
-                        top: 12,
-                        left: 12,
-                        child: _Pill(
-                          label: isResume
-                              ? 'Keep listening'
-                              : 'Start listening',
-                          leading: const _EqBars(),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              book.title,
-                              style: libraryDisplay(size: 18),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            book.title,
+                            style: libraryDisplay(size: 18),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isResume
+                                ? 'Page ${checkpoint.pageIndex + 1} of '
+                                      '${book.pageCount}'
+                                : 'Read aloud with music',
+                            style: libraryBody(
+                              size: 12,
+                              color: LoratoneLibraryColors.inkMuted,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isResume
-                                  ? 'Page ${checkpoint.pageIndex + 1} of '
-                                        '${book.pageCount}'
-                                  : 'Read aloud with music',
-                              style: libraryBody(
-                                size: 12,
-                                color: LoratoneLibraryColors.inkMuted,
-                              ),
-                            ),
-                            if (isResume) ...[
-                              const SizedBox(height: 8),
-                              _ProgressBar(value: progress),
-                            ],
+                          ),
+                          if (isResume) ...[
+                            const SizedBox(height: 8),
+                            _ProgressBar(value: progress),
                           ],
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Container(
-                        width: 54,
-                        height: 54,
-                        decoration: const BoxDecoration(
-                          color: LoratoneLibraryColors.orange,
-                          shape: BoxShape.circle,
-                          boxShadow: LoratoneLibraryColors.cardShadow,
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          size: 32,
-                          color: LoratoneLibraryColors.ink,
-                        ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: const BoxDecoration(
+                        color: LoratoneLibraryColors.orange,
+                        shape: BoxShape.circle,
+                        boxShadow: LoratoneLibraryColors.cardShadow,
                       ),
-                    ],
-                  ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: 32,
+                        color: LoratoneLibraryColors.ink,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          card,
+          Positioned(top: 6, right: 6, child: OfflineSaveChip(book: book)),
+        ],
       ),
     );
   }
@@ -643,6 +721,7 @@ class _ShelfView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final checkpoints = ref.watch(libraryShelfProvider).valueOrNull ?? const [];
+    final saved = ref.watch(savedBooksProvider).valueOrNull ?? const [];
     final byId = {for (final b in books) b.id: b};
     final entries = [
       for (final c in checkpoints)
@@ -655,16 +734,31 @@ class _ShelfView extends ConsumerWidget {
         Text('My shelf', style: libraryDisplay(size: 30)),
         const SizedBox(height: 4),
         Text(
-          'Books you started wait for you here.',
+          'Books you started or saved wait for you here.',
           style: libraryBody(color: LoratoneLibraryColors.inkMuted),
         ),
         const SizedBox(height: 18),
-        if (entries.isEmpty)
+        if (entries.isEmpty && saved.isEmpty)
           const _LibraryMessage(
             title: 'Your shelf is empty',
-            body: 'Start any book and it will show up here.',
-          )
-        else
+            body: 'Start a book, or save one for no-wifi days.',
+          ),
+        if (saved.isNotEmpty) ...[
+          const _ShelfHeading('Ready offline'),
+          _Grid(
+            children: [
+              for (final s in saved)
+                _BookTile(
+                  book: s.book,
+                  subtitle: 'Ready offline',
+                  onTap: () => onOpenBook(s.book.id),
+                ),
+            ],
+          ),
+        ],
+        if (entries.isNotEmpty) ...[
+          if (saved.isNotEmpty) const SizedBox(height: 22),
+          if (saved.isNotEmpty) const _ShelfHeading('Still reading'),
           _Grid(
             children: [
               for (final e in entries)
@@ -678,7 +772,25 @@ class _ShelfView extends ConsumerWidget {
                 ),
             ],
           ),
+        ],
       ],
+    );
+  }
+}
+
+class _ShelfHeading extends StatelessWidget {
+  const _ShelfHeading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: libraryDisplay()),
+      ),
     );
   }
 }
@@ -775,7 +887,7 @@ class _BookTile extends StatelessWidget {
       ),
     );
 
-    return Semantics(
+    final tile = Semantics(
       button: true,
       label: book.title,
       excludeSemantics: true,
@@ -806,6 +918,16 @@ class _BookTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    // The save chip sits outside the tile's excluded semantics so screen
+    // readers reach it as its own button.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        tile,
+        Positioned(top: 2, right: 2, child: OfflineSaveChip(book: book)),
+      ],
     );
   }
 }
@@ -846,7 +968,7 @@ class _CoverArt extends StatelessWidget {
       child: url == null || url.isEmpty
           ? fallback
           : LayoutBuilder(
-              builder: (context, constraints) => Image.network(
+              builder: (context, constraints) => mediaImage(
                 url,
                 cacheHeight: constraints.maxHeight.isFinite
                     ? coverDecodeHeight(context, constraints.maxHeight)

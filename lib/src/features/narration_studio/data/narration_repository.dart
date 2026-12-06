@@ -62,6 +62,13 @@ class NarrationRepository {
 
   /// Tracks this account recorded for [bookId], newest last.
   Future<List<NarrationTrack>> getTracksForBook(String bookId) async {
+    final tracks = await getTracksJson(bookId);
+    return tracks.map(NarrationTrack.fromJson).toList(growable: false);
+  }
+
+  /// The raw track list, exactly as [NarrationTrack.fromJson] reads it.
+  /// Offline saving stores this payload as-is.
+  Future<List<Map<String, dynamic>>> getTracksJson(String bookId) async {
     final response = await _client.get(
       Uri.parse('$_baseUrl/api/books/$bookId/narrations'),
       headers: _authHeaders(),
@@ -74,10 +81,7 @@ class NarrationRepository {
       throw const FormatException('Narration response is missing tracks.');
     }
 
-    return tracks
-        .whereType<Map<String, dynamic>>()
-        .map(NarrationTrack.fromJson)
-        .toList(growable: false);
+    return tracks.whereType<Map<String, dynamic>>().toList(growable: false);
   }
 
   Future<NarrationTrack> createTrack({

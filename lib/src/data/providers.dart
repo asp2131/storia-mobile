@@ -10,6 +10,7 @@ import 'book_repository.dart';
 import 'models.dart';
 import 'pronunciation_models.dart';
 import 'pronunciation_repository.dart';
+import '../features/offline/offline_providers.dart';
 
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
   return Supabase.instance.client;
@@ -93,10 +94,35 @@ final bookRepositoryProvider = Provider<BookRepository>((ref) {
   return BookRepository(supabase);
 });
 
-final bookLibraryProvider = FutureProvider<List<Book>>((ref) async {
+/// The library's books, and whether they came from the network or (offline)
+/// from saved books only.
+class LibraryCatalog {
+  const LibraryCatalog(this.books, {this.offline = false});
+
+  final List<Book> books;
+  final bool offline;
+}
+
+/// Venue wifi can connect yet never answer; give up and show saved books.
+final catalogTimeoutProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 10),
+);
+
+final libraryCatalogProvider = FutureProvider<LibraryCatalog>((ref) async {
   final repo = ref.watch(bookRepositoryProvider);
-  return repo.getPublishedBooks();
+  try {
+    final books = await repo.getPublishedBooks().timeout(
+      ref.watch(catalogTimeoutProvider),
+    );
+    return LibraryCatalog(books);
+  } catch (_) {
+    final store = await ref.read(offlineBookStoreProvider.future);
+    final saved = store == null ? const [] : await loadSavedBooks(store);
+    if (saved.isEmpty) rethrow;
+    return LibraryCatalog([for (final s in saved) s.book], offline: true);
+  }
 });
+
 final currentBookProvider = FutureProvider.family<Book?, String>((
   ref,
   bookId,
@@ -104,6 +130,9 @@ final currentBookProvider = FutureProvider.family<Book?, String>((
   if (bookId.isEmpty) {
     return null;
   }
+  // Saved books open from disk, so they never wait on the network.
+  final saved = await ref.watch(savedBookDataProvider(bookId).future);
+  if (saved != null) return Book.fromJson(saved.book);
   final repo = ref.watch(bookRepositoryProvider);
   return repo.getBookById(bookId);
 });
@@ -112,7 +141,11 @@ final pronunciationRepositoryProvider = Provider<PronunciationRepository>((
   ref,
 ) {
   final supabase = ref.watch(supabaseClientProvider);
-  return PronunciationRepository(supabase);
+  return PronunciationRepository(
+    supabase,
+    savedRows: (bookId) async =>
+        (await ref.read(savedBookDataProvider(bookId).future))?.pronunciations,
+  );
 });
 
 final bookManifestProvider =

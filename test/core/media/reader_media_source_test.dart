@@ -40,6 +40,20 @@ void main() {
       );
     });
 
+    test('parses a saved-book file URI into a file source', () {
+      const raw = 'file:///data/app/offline_books/b1/cdn.test/p1.png';
+      final source = ReaderMediaSource.parse(raw);
+      expect(source, isA<FileReaderMediaSource>());
+      expect(source.rawValue, raw);
+    });
+
+    test('rejects a file URI that climbs out of the saved books folder', () {
+      expect(
+        () => ReaderMediaSource.parse('file:///data/offline_books/../etc/passwd'),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects an asset path escaping the sample bundle', () {
       expect(
         () => ReaderMediaSource.parse('asset:///../secrets/.env'),
@@ -62,6 +76,21 @@ void main() {
         cacheManager: _NoopCacheManager(),
       );
       expect(provider, isA<CachedNetworkImageProvider>());
+    });
+
+    test('saved-book file sources map to FileImage', () {
+      final provider = imageProviderForReaderSource(
+        'file:///data/app/offline_books/b1/cdn.test/p1.png',
+      );
+      expect(provider, isA<FileImage>());
+    });
+
+    test('readerPageImageProvider decodes saved files from disk', () {
+      final provider = readerPageImageProvider(
+        'file:///data/app/offline_books/b1/cdn.test/p1.png',
+      );
+      expect(provider, isA<ResizeImage>());
+      expect((provider as ResizeImage).imageProvider, isA<FileImage>());
     });
 
     test('empty sources map to nothing', () {

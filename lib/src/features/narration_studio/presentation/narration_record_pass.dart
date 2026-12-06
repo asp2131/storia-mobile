@@ -162,7 +162,7 @@ class _NarrationRecordPassState extends ConsumerState<NarrationRecordPass> {
       children: [
         if (imageUrl != null && imageUrl.isNotEmpty)
           Positioned.fill(
-            child: Image.network(
+            child: mediaImage(
               imageUrl,
               // Page art can be print resolution; never decode past screen size.
               cacheHeight: kReaderPageImageMaxSide,
