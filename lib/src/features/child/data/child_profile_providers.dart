@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -35,9 +36,10 @@ final childProfilesProvider = FutureProvider<List<ChildProfile>>((ref) async {
     return const <ChildProfile>[];
   }
 
-  final profiles = await ref
-      .watch(childProfileRepositoryProvider)
-      .getChildProfiles();
+  final profiles = await _profilesWithOfflineCache(
+    ref.watch(childProfileRepositoryProvider),
+    authState.session!.user.id,
+  );
   final activeId = ref.read(activeChildProfileIdProvider);
   if (activeId != null && !profiles.any((profile) => profile.id == activeId)) {
     unawaited(
@@ -48,6 +50,31 @@ final childProfilesProvider = FutureProvider<List<ChildProfile>>((ref) async {
   }
   return profiles;
 });
+
+/// Fetches profiles and keeps the last good list per account, so the library
+/// still greets the child by name with no network.
+Future<List<ChildProfile>> _profilesWithOfflineCache(
+  ChildProfileRepository repository,
+  String userId,
+) async {
+  final key = 'child_profiles_cache.$userId';
+  final prefs = await SharedPreferences.getInstance();
+  try {
+    final profiles = await repository.getChildProfiles();
+    await prefs.setString(
+      key,
+      jsonEncode([for (final p in profiles) p.toJson()]),
+    );
+    return profiles;
+  } catch (_) {
+    final cached = prefs.getString(key);
+    if (cached == null) rethrow;
+    return [
+      for (final json in jsonDecode(cached) as List)
+        ChildProfile.fromJson(json as Map<String, dynamic>),
+    ];
+  }
+}
 
 final activeChildProfileIdStateProvider =
     StateNotifierProvider<ActiveChildProfileIdNotifier, AsyncValue<String?>>((

@@ -7,6 +7,7 @@ import '../../../data/providers.dart';
 import '../application/narration_track_selection.dart';
 import '../domain/narration_track.dart';
 import 'narration_repository.dart';
+import '../../offline/offline_providers.dart';
 
 final narrationHttpClientProvider = Provider<http.Client>((ref) {
   final client = http.Client();
@@ -31,11 +32,19 @@ final bookNarrationTracksProvider =
     FutureProvider.family<List<NarrationTrack>, String>((ref, bookId) async {
       if (bookId.isEmpty) return const <NarrationTrack>[];
 
+      // Network first, so a voice recorded after saving still shows up. A
+      // saved book only waits briefly before using its downloaded tracks.
+      final saved = await ref.watch(savedBookDataProvider(bookId).future);
       try {
         final repo = ref.watch(narrationRepositoryProvider);
-        return await repo.getTracksForBook(bookId);
+        return await repo
+            .getTracksForBook(bookId)
+            .timeout(Duration(seconds: saved == null ? 5 : 2));
       } catch (_) {
-        return const <NarrationTrack>[];
+        return [
+          for (final track in saved?.tracks ?? const <Map<String, dynamic>>[])
+            NarrationTrack.fromJson(track),
+        ];
       }
     });
 

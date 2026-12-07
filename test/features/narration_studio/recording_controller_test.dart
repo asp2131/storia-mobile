@@ -98,6 +98,10 @@ class _FakeRepository implements NarrationRepository {
 
   @override
   Future<List<NarrationTrack>> getTracksForBook(String bookId) async => const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getTracksJson(String bookId) async =>
+      const [];
 }
 
 void main() {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -5,8 +7,48 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../resilient_cache_manager.dart';
 
-/// A page illustration or audio reference in the reader: either a bundled
-/// Flutter asset or a network resource. Parsing is explicit so asset paths
+/// Folder (under app support) holding saved offline books. Only `file://`
+/// media inside a folder with this name is ever read.
+const String kOfflineBooksDirName = 'offline_books';
+
+/// The file behind a saved-book `file://` reference, or null for anything
+/// else (network URLs, assets, or files outside [kOfflineBooksDirName]:
+/// server data must never point the app at arbitrary device files).
+File? savedMediaFile(String? source) {
+  if (source == null || !source.startsWith('file://')) return null;
+  final uri = Uri.tryParse(source);
+  if (uri == null || !uri.isScheme('file')) return null;
+  // Uri.parse already resolved any dot segments, so a path that climbed out
+  // no longer contains the folder.
+  if (!uri.pathSegments.contains(kOfflineBooksDirName)) return null;
+  return File.fromUri(uri);
+}
+
+/// `Image.network`, or `Image.file` when [url] is a saved offline file.
+Widget mediaImage(
+  String url, {
+  int? cacheHeight,
+  BoxFit? fit,
+  ImageErrorWidgetBuilder? errorBuilder,
+}) {
+  final file = savedMediaFile(url);
+  return file != null
+      ? Image.file(
+          file,
+          cacheHeight: cacheHeight,
+          fit: fit,
+          errorBuilder: errorBuilder,
+        )
+      : Image.network(
+          url,
+          cacheHeight: cacheHeight,
+          fit: fit,
+          errorBuilder: errorBuilder,
+        );
+}
+
+/// A page illustration or audio reference in the reader: a bundled Flutter
+/// asset, a network resource, or a saved offline file. Parsing is explicit so asset paths
 /// can never be handed to network APIs (and vice versa) by accident.
 ///
 /// Sample content uses `asset:///assets/onboarding/sample/...`; catalog
@@ -43,6 +85,9 @@ sealed class ReaderMediaSource {
       }
       return AssetReaderMediaSource(path);
     }
+    if (savedMediaFile(source) case final file?) {
+      return FileReaderMediaSource(file);
+    }
     final uri = Uri.tryParse(source);
     final isHttp =
         uri != null && (uri.isScheme('http') || uri.isScheme('https'));
@@ -50,7 +95,7 @@ sealed class ReaderMediaSource {
       throw ArgumentError.value(
         source,
         'source',
-        'must be asset:/// or http(s)://',
+        'must be asset:///, http(s):// or a saved offline file',
       );
     }
     return NetworkReaderMediaSource(uri);
@@ -96,6 +141,22 @@ final class NetworkReaderMediaSource extends ReaderMediaSource {
   String get rawValue => source.toString();
 }
 
+/// Media from a saved offline book.
+final class FileReaderMediaSource extends ReaderMediaSource {
+  const FileReaderMediaSource(this.file);
+
+  final File file;
+
+  @override
+  String? get assetPath => null;
+
+  @override
+  Uri get uri => file.uri;
+
+  @override
+  String get rawValue => file.uri.toString();
+}
+
 final class EmptyReaderMediaSource extends ReaderMediaSource {
   const EmptyReaderMediaSource();
 
@@ -119,6 +180,8 @@ ImageProvider<Object>? imageProviderForReaderSource(
   switch (parsed) {
     case AssetReaderMediaSource():
       return AssetImage(parsed.assetPath);
+    case FileReaderMediaSource():
+      return FileImage(parsed.file);
     case NetworkReaderMediaSource():
       return CachedNetworkImageProvider(
         parsed.uri.toString(),
@@ -146,10 +209,13 @@ int coverDecodeHeight(BuildContext context, double boxHeight) =>
 /// The one provider every reader call site must use for a page illustration,
 /// so rendering, size lookup and the image-ready probe share a single decode.
 ImageProvider<Object> readerPageImageProvider(String url) {
-  final provider = CachedNetworkImageProvider(
-    url,
-    cacheManager: ResilientCacheManager.instance,
-  );
+  final file = savedMediaFile(url);
+  final ImageProvider<Object> provider = file != null
+      ? FileImage(file)
+      : CachedNetworkImageProvider(
+          url,
+          cacheManager: ResilientCacheManager.instance,
+        );
   // Web decodes through an <img> element and ignores decode sizes.
   if (kIsWeb) return provider;
   return ResizeImage(

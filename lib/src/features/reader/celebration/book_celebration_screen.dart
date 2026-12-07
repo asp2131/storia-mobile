@@ -213,13 +213,21 @@ class _CoverChip extends StatelessWidget {
         height: 28,
         decoration: BoxDecoration(border: border, borderRadius: radius),
         clipBehavior: Clip.antiAlias,
-        child: CachedNetworkImage(
-          imageUrl: coverUrl!,
-          memCacheHeight: coverDecodeHeight(context, 28),
-          fit: BoxFit.cover,
-          errorWidget: (_, __, ___) =>
-              const ColoredBox(color: StoriaColors.sage),
-        ),
+        child: savedMediaFile(coverUrl) != null
+            ? mediaImage(
+                coverUrl!,
+                cacheHeight: coverDecodeHeight(context, 28),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    const ColoredBox(color: StoriaColors.sage),
+              )
+            : CachedNetworkImage(
+                imageUrl: coverUrl!,
+                memCacheHeight: coverDecodeHeight(context, 28),
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) =>
+                    const ColoredBox(color: StoriaColors.sage),
+              ),
       );
     }
     // Stylized placeholder cover.
