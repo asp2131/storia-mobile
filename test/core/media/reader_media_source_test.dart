@@ -93,6 +93,19 @@ void main() {
       expect((provider as ResizeImage).imageProvider, isA<FileImage>());
     });
 
+    // Black pages on web after swiping back. Run: flutter test --platform chrome
+    test(
+      'readerPageImageProvider never uses <img>-backed decode on web',
+      () {
+        final provider = readerPageImageProvider(
+          'https://cdn.example.com/pages/1.png',
+        );
+        expect(provider, isA<ResizeImage>());
+        expect((provider as ResizeImage).imageProvider, isA<NetworkImage>());
+      },
+      testOn: 'browser',
+    );
+
     test('empty sources map to nothing', () {
       expect(imageProviderForReaderSource(null), isNull);
       expect(imageProviderForReaderSource(''), isNull);

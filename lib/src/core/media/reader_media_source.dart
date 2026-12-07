@@ -210,14 +210,19 @@ int coverDecodeHeight(BuildContext context, double boxHeight) =>
 /// so rendering, size lookup and the image-ready probe share a single decode.
 ImageProvider<Object> readerPageImageProvider(String url) {
   final file = savedMediaFile(url);
-  final ImageProvider<Object> provider = file != null
+  final ImageProvider<Object> provider = kIsWeb
+      // CachedNetworkImageProvider decodes via a shared <img> on web. Coming
+      // back to a page makes a second ui.Image on that element; disposing the
+      // first clears its src and the page paints black until a reload.
+      // NetworkImage decodes fetched bytes (which also honors ResizeImage);
+      // the browser HTTP cache covers the cache manager.
+      ? NetworkImage(url)
+      : file != null
       ? FileImage(file)
       : CachedNetworkImageProvider(
           url,
           cacheManager: ResilientCacheManager.instance,
         );
-  // Web decodes through an <img> element and ignores decode sizes.
-  if (kIsWeb) return provider;
   return ResizeImage(
     provider,
     width: kReaderPageImageMaxSide,
