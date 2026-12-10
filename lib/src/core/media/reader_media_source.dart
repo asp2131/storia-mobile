@@ -210,14 +210,20 @@ int coverDecodeHeight(BuildContext context, double boxHeight) =>
 /// so rendering, size lookup and the image-ready probe share a single decode.
 ImageProvider<Object> readerPageImageProvider(String url) {
   final file = savedMediaFile(url);
-  final ImageProvider<Object> provider = file != null
+  final ImageProvider<Object> provider = kIsWeb
+      // CachedNetworkImageProvider decodes via a shared <img> on web, which
+      // ignores decode sizes (a 5000x5000 page = 100 MB of GPU memory, three
+      // pages mounted: Chromebooks lose the WebGL context, then Chrome
+      // crashes) and paints black after swiping back. NetworkImage decodes
+      // fetched bytes, so ResizeImage applies; the browser HTTP cache covers
+      // the cache manager.
+      ? NetworkImage(url)
+      : file != null
       ? FileImage(file)
       : CachedNetworkImageProvider(
           url,
           cacheManager: ResilientCacheManager.instance,
         );
-  // Web decodes through an <img> element and ignores decode sizes.
-  if (kIsWeb) return provider;
   return ResizeImage(
     provider,
     width: kReaderPageImageMaxSide,

@@ -105,7 +105,7 @@ class ChildProfileRepository {
 
   static Uri _childProfilesEndpoint(String apiBaseUrl) {
     final trimmed = apiBaseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
-    final base = trimmed.isEmpty ? 'https://storia.kids' : trimmed;
+    final base = trimmed.isEmpty ? 'https://www.loratone.com' : trimmed;
     return Uri.parse('$base/api/child-profiles');
   }
 }

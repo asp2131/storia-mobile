@@ -39,12 +39,14 @@ class ReaderScreen extends ConsumerStatefulWidget {
   final String bookId;
   final VoidCallback? onExit;
   final VoidCallback? onFinished;
+  final ValueChanged<int>? onPageChanged;
 
   const ReaderScreen({
     super.key,
     required this.bookId,
     this.onExit,
     this.onFinished,
+    this.onPageChanged,
   });
 
   @override
@@ -112,19 +114,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       _overscrollAccum = 0;
       return false;
     }
-    if (notification is! OverscrollNotification) return false;
+    // Drag-driven pull beyond the end. Clamping physics (Android, desktop)
+    // report it as overscroll; bouncing physics (iOS, macOS, Safari) never
+    // do — they move past the end, so count those drag updates instead.
+    final pull = switch (notification) {
+      OverscrollNotification(:final overscroll, dragDetails: _?) => overscroll,
+      ScrollUpdateNotification(
+        :final scrollDelta?,
+        dragDetails: _?,
+        :final metrics,
+      )
+          when metrics.pixels > metrics.maxScrollExtent =>
+        scrollDelta,
+      _ => 0.0,
+    };
 
     final lastIndex = book.pages.length - 1;
     final page = _pageController.hasClients ? _pageController.page : null;
     final atLastPage = page != null && page >= lastIndex - 0.05;
-    // Positive overscroll with drag details == user dragging beyond the end.
-    if (!atLastPage ||
-        notification.overscroll <= 0 ||
-        notification.dragDetails == null) {
-      return false;
-    }
+    if (!atLastPage || pull <= 0) return false;
 
-    _overscrollAccum += notification.overscroll;
+    _overscrollAccum += pull;
     if (_overscrollAccum >= _kCelebrationOverscroll) {
       _triggerCelebration(book);
     }
@@ -272,6 +282,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     itemCount: book.pages.length,
                     onPageChanged: (index) {
                       unawaited(c.dispatch(ReaderExperiencePageChanged(index)));
+                      widget.onPageChanged?.call(index);
                     },
                     itemBuilder: (context, index) {
                       final isInVirtualizationWindow =

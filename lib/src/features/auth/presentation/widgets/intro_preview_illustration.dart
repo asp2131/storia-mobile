@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/media/reader_media_source.dart';
 import '../../../../core/theme/loratone_entry_colors.dart';
 import '../../data/intro_preview_image_provider.dart';
 import 'story_entry_widgets.dart';
@@ -15,7 +16,15 @@ class IntroPreviewIllustration extends ConsumerWidget {
       .watch(introPreviewImageProvider(imageUrl))
       .when(
         data: (image) => Image(
-          image: image,
+          // Raw bytes decode at upload size (up to 5000x5000 = 100 MB of GPU
+          // memory on web). Same cap as reader pages; the retained MemoryImage
+          // keeps the key stable, so returning to intro reuses the decode.
+          image: ResizeImage(
+            image,
+            width: kReaderPageImageMaxSide,
+            height: kReaderPageImageMaxSide,
+            policy: ResizeImagePolicy.fit,
+          ),
           fit: BoxFit.cover,
           alignment: Alignment.topCenter,
           gaplessPlayback: true,

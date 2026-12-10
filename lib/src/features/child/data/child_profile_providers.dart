@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/analytics_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, AuthRetryableFetchException, SignOutScope;
 
 import '../../../data/providers.dart';
 import '../../auth/data/auth_providers.dart';
@@ -39,6 +41,7 @@ final childProfilesProvider = FutureProvider<List<ChildProfile>>((ref) async {
   final profiles = await _profilesWithOfflineCache(
     ref.watch(childProfileRepositoryProvider),
     authState.session!.user.id,
+    () => ref.read(refreshAuthSessionProvider)(),
   );
   final activeId = ref.read(activeChildProfileIdProvider);
   if (activeId != null && !profiles.any((profile) => profile.id == activeId)) {
@@ -56,11 +59,12 @@ final childProfilesProvider = FutureProvider<List<ChildProfile>>((ref) async {
 Future<List<ChildProfile>> _profilesWithOfflineCache(
   ChildProfileRepository repository,
   String userId,
+  Future<void> Function() refreshSession,
 ) async {
   final key = 'child_profiles_cache.$userId';
   final prefs = await SharedPreferences.getInstance();
   try {
-    final profiles = await repository.getChildProfiles();
+    final profiles = await _getRefreshingOn401(repository, refreshSession);
     await prefs.setString(
       key,
       jsonEncode([for (final p in profiles) p.toJson()]),
@@ -75,6 +79,40 @@ Future<List<ChildProfile>> _profilesWithOfflineCache(
     ];
   }
 }
+
+/// Web restores the saved session from localStorage, and the first fetch can
+/// go out with an expired access token before gotrue's background refresh
+/// lands (prod 2026-12-10: "[child-auth] unauthorized: ... token is expired").
+/// A new account has no offline cache to fall back on, so the picker stuck on
+/// "Could not load child profiles". Refresh once and retry.
+Future<List<ChildProfile>> _getRefreshingOn401(
+  ChildProfileRepository repository,
+  Future<void> Function() refreshSession,
+) async {
+  try {
+    return await repository.getChildProfiles();
+  } on ChildProfileRepositoryException catch (error) {
+    if (error.statusCode != 401) rethrow;
+    await refreshSession();
+    return repository.getChildProfiles();
+  }
+}
+
+/// Refreshes the Supabase session. A dead refresh token signs out locally so
+/// the router sends the parent back to sign-in instead of an error card.
+final refreshAuthSessionProvider = Provider<Future<void> Function()>((ref) {
+  final auth = ref.watch(supabaseClientProvider).auth;
+  return () async {
+    try {
+      await auth.refreshSession();
+    } on AuthRetryableFetchException {
+      rethrow; // offline: keep the session, the picker offers Try Again
+    } on AuthException {
+      await auth.signOut(scope: SignOutScope.local);
+      rethrow;
+    }
+  };
+});
 
 final activeChildProfileIdStateProvider =
     StateNotifierProvider<ActiveChildProfileIdNotifier, AsyncValue<String?>>((

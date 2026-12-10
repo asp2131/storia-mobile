@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -17,7 +18,12 @@ final supabaseClientProvider = Provider<SupabaseClient>((ref) {
 });
 
 final apiBaseUrlProvider = Provider<String>((ref) {
-  return dotenv.env['API_BASE_URL'] ?? 'https://storia.kids';
+  // Deployed web calls /api on its own origin and the Cloudflare worker
+  // (cloudflare/book-share-worker.mjs) forwards it. School filters block the
+  // API host but not the app host. Local `flutter run -d chrome` is plain http
+  // with no worker, so it keeps the .env.client URL.
+  if (kIsWeb && Uri.base.scheme == 'https') return Uri.base.origin;
+  return dotenv.env['API_BASE_URL'] ?? 'https://www.loratone.com';
 });
 
 /// Current child profile used by backend analytics routes.

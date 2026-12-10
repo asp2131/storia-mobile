@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
@@ -21,7 +22,11 @@ class AuthRepository {
 
   static const _callbackScheme = 'storia';
   static const _callbackHost = 'login-callback';
-  static const _callbackUrl = '$_callbackScheme://$_callbackHost/';
+  // Web has no storia:// handler: send the browser back to this origin so
+  // supabase_flutter picks the ?code= up from the URL on load.
+  static String get _callbackUrl => kIsWeb
+      ? '${Uri.base.origin}/'
+      : '$_callbackScheme://$_callbackHost/';
 
   supabase.Session? get currentSession => _client.auth.currentSession;
 

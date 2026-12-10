@@ -380,6 +380,86 @@ void main() {
       isEmpty,
     );
   });
+
+  // iOS/macOS bounce past the end instead of clamping, so they never emit the
+  // OverscrollNotification that Android/desktop do. Both must finish the book.
+  testWidgets(
+    'pulling past the last page finishes the book',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final coordinatorLog = _CoordinatorLog();
+      var finished = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            // Plugin and file IO never complete under fake async.
+            offlineBookStoreProvider.overrideWith((ref) async => null),
+            activeChildProfileIdProvider.overrideWith(
+              (ref) => 'reader-test-child',
+            ),
+            currentBookProvider(
+              'book-multi',
+            ).overrideWith((ref) async => _multiPageBook),
+            bookManifestProvider(
+              'book-multi',
+            ).overrideWith((ref) async => null),
+            readerSessionProvider.overrideWith((ref) => _FakeReaderSession()),
+            readerExperienceControllerProvider.overrideWith(
+              () => _FakeReaderExperienceControllerNotifier._(
+                coordinatorLog,
+                'book-multi',
+              ),
+            ),
+            readerExperienceEffectsProvider.overrideWith(
+              (ref) => const NoopReaderExperienceEffects(),
+            ),
+            mockGenUiCardRepositoryProvider.overrideWithValue(
+              const _EmptyGenUiRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            home: ReaderScreen(
+              bookId: 'book-multi',
+              onFinished: () => finished++,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // A one-page book can't be dragged at all; swipe to the last page.
+      for (var i = 0; i < 2; i++) {
+        await tester.fling(find.byType(PageView), const Offset(0, -500), 1500);
+        // Several frames: one long pump only starts the page-snap animation.
+        for (var f = 0; f < 10; f++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      expect(finished, 0);
+
+      await tester.drag(find.byType(PageView), const Offset(0, -300));
+      await tester.pump();
+
+      expect(finished, 1);
+      expect(
+        coordinatorLog.actions.whereType<ReaderExperienceEnd>(),
+        hasLength(1),
+      );
+    },
+    variant: TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
 }
 
 class _CoordinatorLog {

@@ -82,3 +82,25 @@ test('HEAD, unsupported methods, trailing slash and normal assets', async () => 
   const asset = await worker.fetch(new Request('https://app.loratone.com/flutter_bootstrap.js'), assets);
   assert.equal(await asset.text(), shell);
 });
+
+test('/api is proxied same-origin with the bearer token, no Origin or Cookie', async () => {
+  const seen = [];
+  const worker = createBookShareWorker({ ...config, apiOrigin: 'https://api.example.com' }, async (url, init) => {
+    seen.push({ url: String(url), init, body: init.body && new TextDecoder().decode(init.body) });
+    return Response.json({ childProfiles: [] });
+  });
+  const headers = { Authorization: 'Bearer user-jwt', Origin: 'https://app.loratone.com', Cookie: 'a=b' };
+  const get = await worker.fetch(new Request('https://app.loratone.com/api/child-profiles?x=1', { headers }), assets);
+  await worker.fetch(new Request('https://app.loratone.com/api/child-profiles', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{"displayName":"Maya"}',
+  }), assets);
+
+  assert.deepEqual(await get.json(), { childProfiles: [] });
+  assert.equal(seen[0].url, 'https://api.example.com/api/child-profiles?x=1');
+  assert.equal(seen[0].init.headers.get('authorization'), 'Bearer user-jwt');
+  assert.equal(seen[0].init.headers.get('origin'), null);
+  assert.equal(seen[0].init.headers.get('cookie'), null);
+  assert.equal(seen[0].init.body, undefined);
+  assert.equal(seen[1].init.method, 'POST');
+  assert.equal(seen[1].body, '{"displayName":"Maya"}');
+});

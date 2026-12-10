@@ -12,6 +12,7 @@ function setting(name) {
 const config = {
   supabaseUrl: setting('SUPABASE_URL'),
   supabaseAnonKey: setting('SUPABASE_ANON_KEY'),
+  apiOrigin: new URL(setting('API_BASE_URL')).origin,
 };
 if (new URL(config.supabaseUrl).protocol !== 'https:') {
   throw new Error('SUPABASE_URL must use HTTPS');

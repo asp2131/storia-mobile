@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,8 +15,10 @@ import '../../sharing/book_links.dart';
 import '../../reader/domain/reader_capabilities.dart';
 import '../../reader/reader_screen.dart';
 import '../../reader/runtime/providers/reader_capabilities_provider.dart';
+import '../data/auth_providers.dart';
 import '../data/intro_books_provider.dart';
 import '../domain/intro_book_selection.dart';
+import 'widgets/guest_sign_up_prompt.dart';
 
 /// Check publication through the catalog before fetching full page/media data.
 /// The detailed repository query itself does not filter publication status.
@@ -105,10 +108,18 @@ class GuestReaderScreen extends ConsumerWidget {
                     return engine;
                   }),
                 ],
-                child: ReaderScreen(
-                  bookId: bookId,
+                // `/book/:id` is open to signed-in users too; nudge only guests.
+                child: GuestSignUpPrompt(
+                  enabled:
+                      kIsWeb &&
+                      !ref.watch(authViewStateProvider).isAuthenticated,
                   onExit: exit,
-                  onFinished: exit,
+                  builder: (onPageChanged, onFinished) => ReaderScreen(
+                    bookId: bookId,
+                    onExit: exit,
+                    onFinished: onFinished,
+                    onPageChanged: onPageChanged,
+                  ),
                 ),
               );
             },

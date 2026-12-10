@@ -21,7 +21,10 @@ void main() {
         'https://cdn.example.com/books/42/pages/1.png',
       );
       expect(source, isA<NetworkReaderMediaSource>());
-      expect(source.uri, Uri.parse('https://cdn.example.com/books/42/pages/1.png'));
+      expect(
+        source.uri,
+        Uri.parse('https://cdn.example.com/books/42/pages/1.png'),
+      );
     });
 
     test('empty and null sources resolve to nothing', () {
@@ -49,7 +52,8 @@ void main() {
 
     test('rejects a file URI that climbs out of the saved books folder', () {
       expect(
-        () => ReaderMediaSource.parse('file:///data/offline_books/../etc/passwd'),
+        () =>
+            ReaderMediaSource.parse('file:///data/offline_books/../etc/passwd'),
         throwsArgumentError,
       );
     });
@@ -85,13 +89,23 @@ void main() {
       expect(provider, isA<FileImage>());
     });
 
+    // Offline books are native-only; web has no files to read.
     test('readerPageImageProvider decodes saved files from disk', () {
       final provider = readerPageImageProvider(
         'file:///data/app/offline_books/b1/cdn.test/p1.png',
       );
       expect(provider, isA<ResizeImage>());
       expect((provider as ResizeImage).imageProvider, isA<FileImage>());
-    });
+    }, testOn: 'vm');
+
+    // Black pages on web after swiping back. Run: flutter test --platform chrome
+    test('readerPageImageProvider never uses <img>-backed decode on web', () {
+      final provider = readerPageImageProvider(
+        'https://cdn.example.com/pages/1.png',
+      );
+      expect(provider, isA<ResizeImage>());
+      expect((provider as ResizeImage).imageProvider, isA<NetworkImage>());
+    }, testOn: 'browser');
 
     test('empty sources map to nothing', () {
       expect(imageProviderForReaderSource(null), isNull);

@@ -333,7 +333,8 @@ class ReaderAnalyticsTracker {
 
   static String _defaultSessionId() {
     final timestamp = DateTime.now().toUtc().microsecondsSinceEpoch;
-    final entropy = Random.secure().nextInt(1 << 32).toRadixString(16);
+    // Not `1 << 32`: compiled to JS that is 0, and nextInt(0) throws on web.
+    final entropy = Random.secure().nextInt(0xFFFFFFFF).toRadixString(16);
     return 'reader-$timestamp-$entropy';
   }
 }

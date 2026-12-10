@@ -3943,6 +3943,146 @@
       ],
       "occurrences": 1,
       "last_seen": "2026-11-25"
+    },
+    {
+      "id": "bug-guest-signup-endcard-overflow",
+      "timestamp": "2026-12-07",
+      "error_message": "GuestSignUpPrompt end card: body text rendered huge with yellow double underline on web; widget test reported 'A RenderFlex overflowed by 280 pixels on the bottom'.",
+      "file": "lib/src/features/auth/presentation/widgets/guest_sign_up_prompt.dart",
+      "root_cause": "End card is a Stack sibling of ReaderScreen, outside its Scaffold, with ColoredBox instead of Material \u2014 no Material/DefaultTextStyle ancestor, so Text used the fallback error style. First misdiagnosed as 'test font wraps tall' and patched with a scroll view; real cause seen only in a browser screenshot.",
+      "fix": "Use Material(color: ...) as the overlay root. SingleChildScrollView kept for large text scale. Test asserts body RenderParagraph decoration is not underline (fails with ColoredBox).",
+      "tags": [
+        "material-ancestor",
+        "yellow-underline",
+        "overlay",
+        "stack",
+        "misdiagnosis",
+        "guest",
+        "sign-up"
+      ],
+      "related_bugs": [],
+      "occurrences": 1,
+      "last_seen": "2026-12-08"
+    },
+    {
+      "id": "bug-reader-finish-never-fires-bouncing",
+      "timestamp": "2026-12-08",
+      "error_message": "Swiping past the last page never finishes the book on iOS/macOS (native and Safari/Mac web): no celebration, no guest sign-up end card. Works on Android.",
+      "file": "lib/src/features/reader/reader_screen.dart",
+      "root_cause": "_handleReaderScroll only counted OverscrollNotification. BouncingScrollPhysics (iOS/macOS default) lets pixels pass maxScrollExtent and emits ScrollUpdateNotification instead, so the finish threshold was never reached.",
+      "fix": "Also accumulate ScrollUpdateNotification.scrollDelta when dragDetails != null and metrics.pixels > maxScrollExtent. Regression test in reader_screen_coordinator_test.dart runs with TargetPlatformVariant {android, iOS, macOS}; iOS/macOS failed before the fix.",
+      "tags": [
+        "reader",
+        "celebration",
+        "overscroll",
+        "bouncing-physics",
+        "ios",
+        "macos",
+        "web"
+      ],
+      "related_bugs": [
+        "bug-guest-signup-endcard-overflow"
+      ],
+      "occurrences": 1,
+      "last_seen": "2026-12-08"
+    },
+    {
+      "id": "bug-web-nextint-shift-32",
+      "timestamp": "2026-12-08",
+      "error_message": "DartError: RangeError: max must be in range 0 < max \u2264 2^32, was 0 (web console, every reader open).",
+      "file": "lib/src/features/reader/runtime/reader_analytics_tracker.dart",
+      "root_cause": "_defaultSessionId used Random.secure().nextInt(1 << 32). dart2js shifts are 32-bit, so 1 << 32 == 0 on web; VM tests can't see it.",
+      "fix": "nextInt(0xFFFFFFFF). Verified in browser console. Side effect: web reader analytics now actually send; guest (anonId) events get 500 'Failed to persist analytics event' from storia.kids/api/analytics/events (backend).",
+      "tags": [
+        "web",
+        "dart2js",
+        "bit-shift",
+        "random",
+        "analytics"
+      ],
+      "related_bugs": [],
+      "occurrences": 1,
+      "last_seen": "2026-12-08"
+    },
+    {
+      "id": "bug-web-oauth-storia-scheme",
+      "timestamp": "2026-12-10",
+      "error_message": "Failed to launch 'storia://login-callback/?code=...' because the scheme does not have a registered handler. (Google sign-in on Flutter web)",
+      "file": "lib/src/features/auth/data/auth_repository.dart",
+      "root_cause": "_callbackUrl hardcoded to mobile deep link storia://login-callback/ for OAuth redirectTo and magic-link emailRedirectTo; browsers have no handler for it.",
+      "fix": "_callbackUrl getter: kIsWeb ? '${Uri.base.origin}/' : storia://login-callback/. supabase_flutter exchanges ?code= on load. Supabase Auth redirect allow-list must include the web origin (app.loratone.com, localhost for dev) or it falls back to Site URL.",
+      "tags": [
+        "web",
+        "auth",
+        "oauth",
+        "supabase",
+        "deep-link",
+        "google"
+      ],
+      "related_bugs": [],
+      "occurrences": 1,
+      "last_seen": "2026-12-10"
+    },
+    {
+      "id": "bug-web-expired-token-child-profiles",
+      "timestamp": "2026-12-10",
+      "error_message": "New web sign-ups stuck on 'Could not load child profiles' instead of the add-first-child screen. Vercel: '[child-auth] unauthorized: invalid JWT: ... token is expired' on /api/child-profiles.",
+      "file": "lib/src/features/child/data/child_profile_providers.dart",
+      "root_cause": "Web restores the session from localStorage; the first profiles fetch can send an expired access token before gotrue refreshes. 401 had no recovery, and new accounts have no offline cache to fall back on.",
+      "fix": "_getRefreshingOn401: on 401, call refreshAuthSessionProvider (auth.refreshSession; on a non-retryable AuthException, local signOut so the router goes back to sign-in) and retry once. Test in child_profiles_cache_test.dart.",
+      "tags": [
+        "web",
+        "auth",
+        "supabase",
+        "jwt",
+        "expired-token",
+        "child-profiles",
+        "401"
+      ],
+      "related_bugs": [
+        "bug-web-oauth-storia-scheme"
+      ],
+      "occurrences": 1,
+      "last_seen": "2026-12-10"
+    },
+    {
+      "id": "bug-web-school-filter-api-host",
+      "timestamp": "2026-12-10",
+      "error_message": "School Chromebook: 'Could not load child profiles' / 'ClientException: Failed to fetch' on /api/child-profiles; the app itself loads fine.",
+      "file": "cloudflare/book-share-worker.mjs",
+      "root_cause": "School web filter blocks the API host (storia.kids) while allowing app.loratone.com. Also: the app loads .env.client, not .env, so editing .env never changed API_BASE_URL.",
+      "fix": "The Pages worker proxies /api/* to API_BASE_URL's origin (_routes.json includes /api/*). apiBaseUrlProvider returns Uri.base.origin on https web, so the browser only talks to app.loratone.com. .env.client API_BASE_URL=https://www.loratone.com. Verified locally: wrangler pages dev https + Playwright shows /api/child-profiles going to the same origin and getting Vercel's 401; a dead session ends on /intro.",
+      "tags": [
+        "web",
+        "school",
+        "content-filter",
+        "cors",
+        "cloudflare-pages",
+        "proxy",
+        "env"
+      ],
+      "related_bugs": [
+        "bug-web-expired-token-child-profiles"
+      ],
+      "occurrences": 1,
+      "last_seen": "2026-12-10"
+    },
+    {
+      "id": "bug-web-chromebook-gpu-oom-full-res-decode",
+      "timestamp": "2026-12-10",
+      "error_message": "School Chromebook (web): screen goes black repeatedly on intro, library and reader until Chrome crashes.",
+      "file": "lib/src/core/media/reader_media_source.dart",
+      "root_cause": "WebGL GPU memory exhaustion. readerPageImageProvider returned CachedNetworkImageProvider uncapped on web (<img> decode ignores sizes); prod has 5000x5000 pages (~100 MB decoded each, 3 mounted). Intro preview decoded its MemoryImage at full size too. The 2026-12-06 fix (branch fix/web-reader-black-pages, 2b1716c) was never merged to main.",
+      "fix": "Web: ResizeImage(NetworkImage(url)) capped at kReaderPageImageMaxSide (byte decode honors ResizeImage). IntroPreviewIllustration wraps its MemoryImage in the same ResizeImage. Browser-only regression test in reader_media_source_test.dart; saved-file test marked testOn vm. Verified: flutter test (VM + --platform chrome). Not yet verified on a Chromebook.",
+      "tags": [
+        "web",
+        "chromebook",
+        "webgl",
+        "memory",
+        "images",
+        "reader",
+        "intro"
+      ]
     }
   ]
 }

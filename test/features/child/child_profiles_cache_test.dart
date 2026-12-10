@@ -72,6 +72,35 @@ void main() {
     expect(profiles.single.displayName, 'Maya');
   });
 
+  test('expired token (401) refreshes the session once and retries', () async {
+    var calls = 0;
+    var refreshes = 0;
+    final c = ProviderContainer(
+      overrides: [
+        authViewStateProvider.overrideWithValue(
+          AuthViewState(session: _session),
+        ),
+        refreshAuthSessionProvider.overrideWithValue(() async => refreshes++),
+        childProfileRepositoryProvider.overrideWithValue(
+          ChildProfileRepository(
+            client: MockClient(
+              (_) async => ++calls == 1
+                  ? http.Response('{"error":{}}', 401)
+                  : http.Response(jsonEncode({'childProfiles': []}), 200),
+            ),
+            apiBaseUrl: 'https://api.test',
+            currentAccessToken: () => 'token',
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    expect(await c.read(childProfilesProvider.future), isEmpty);
+    expect(refreshes, 1);
+    expect(calls, 2);
+  });
+
   test('fetch failure with no cache still fails', () async {
     final offline = _container(
       MockClient((_) async => throw const SocketException('offline')),

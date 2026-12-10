@@ -42,6 +42,7 @@ export function createBookShareWorker(config, fetchMetadata = fetch) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/')) return proxyApi(request, url, config.apiOrigin, fetchMetadata);
       if (!url.pathname.startsWith('/book/')) return env.ASSETS.fetch(request);
       if (!['GET', 'HEAD'].includes(request.method)) {
         return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
@@ -99,4 +100,22 @@ export function createBookShareWorker(config, fetchMetadata = fetch) {
       });
     },
   };
+}
+
+/// School web filters (Chromebook, 2026-12-10: "ClientException: Failed to
+/// fetch") block the API host while allowing this one. Flutter web calls /api
+/// on its own origin and the worker forwards it, so the browser only ever talks
+/// to app.loratone.com. Same-origin means no CORS: Origin and Cookie are
+/// dropped; auth is the Bearer header, passed through untouched.
+async function proxyApi(request, url, apiOrigin, upstreamFetch) {
+  const headers = new Headers(request.headers);
+  headers.delete('Origin');
+  headers.delete('Cookie');
+  const hasBody = !['GET', 'HEAD'].includes(request.method);
+  return upstreamFetch(new URL(url.pathname + url.search, apiOrigin), {
+    method: request.method,
+    headers,
+    body: hasBody ? await request.arrayBuffer() : undefined,
+    redirect: 'manual',
+  });
 }
