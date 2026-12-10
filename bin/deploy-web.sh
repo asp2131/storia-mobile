@@ -8,6 +8,6 @@ cd "$(dirname "$0")/.."
 
 BRANCH="${1:-main}"
 
-flutter build web --release
+flutter build web --wasm --release  # skwasm renderer; falls back to JS where WasmGC is missing
 node bin/prepare-web-sharing.mjs
 npx wrangler pages deploy build/web --project-name=loratone-app --branch="$BRANCH"

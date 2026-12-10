@@ -1,0 +1,7 @@
+# Cross-origin isolation lets the --wasm build's renderer (skwasm) draw on a
+# worker thread instead of the main thread, which low-end Chromebooks need.
+# credentialless (not require-corp) so Supabase images and audio still load.
+# Browsers without it (Safari) just run single-threaded.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
