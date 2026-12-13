@@ -52,7 +52,8 @@ abstract final class LoratoneEntryColors {
 TextStyle aquaText({
   double size = 16,
   FontWeight weight = FontWeight.w400,
-  Color color = LoratoneEntryColors.ink,
+  // Passing null inherits the DefaultTextStyle color.
+  Color? color = LoratoneEntryColors.ink,
   double height = 1.3,
 }) => TextStyle(
   fontFamily: 'Inter',

@@ -16,6 +16,7 @@ import 'package:loratone/src/features/offline/offline_book_store.dart';
 import 'package:loratone/src/features/offline/offline_providers.dart';
 import 'package:loratone/src/features/reader/data/reading_checkpoint_provider.dart';
 import 'package:loratone/src/features/reader/domain/reading_checkpoint.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Book _book(String id, String title, {int pages = 10}) =>
     Book(id: id, title: title, pageCount: pages, pages: const []);
@@ -53,6 +54,7 @@ Future<List<String>> _pump(
   bool dated = true,
   List<Book>? books,
 }) async {
+  SharedPreferences.setMockInitialValues({});
   final clock = now ?? DateTime(2026, 11, 5, 21, 30);
   final launch = dated ? DateTime(2026, 11, 8) : null;
   tester.view.physicalSize = const Size(390, 1600);
@@ -118,6 +120,35 @@ Future<List<String>> _pump(
 }
 
 void main() {
+  testWidgets('appearance menu saves a manual dark mode', (tester) async {
+    await _pump(tester);
+
+    await tester.tap(find.byTooltip('Appearance'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LibraryScreen)),
+    );
+    expect(container.read(themeModeProvider), ThemeMode.dark);
+    expect(find.byIcon(CupertinoIcons.moon), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ThemeModePreference.key), 'dark');
+  });
+
+  test('theme mode restores the saved choice', () async {
+    SharedPreferences.setMockInitialValues({ThemeModePreference.key: 'light'});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    expect(container.read(themeModeProvider), ThemeMode.system);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(themeModeProvider), ThemeMode.light);
+  });
+
   testWidgets('greets the child and features the newest book', (tester) async {
     await _pump(tester);
 

@@ -263,9 +263,8 @@ class _PageLikeButtonState extends ConsumerState<PageLikeButton> {
                     Transform.scale(scale: scale, child: child),
                 child: Icon(
                   liked ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
-                  color: liked
-                      ? LoratoneEntryColors.coral
-                      : LoratoneEntryColors.ink,
+                  // Unliked inherits the toolbar's light/dark icon color.
+                  color: liked ? LoratoneEntryColors.coral : null,
                 ),
               ),
             ),

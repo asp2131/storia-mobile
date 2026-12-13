@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'analytics_repository.dart';
@@ -165,3 +167,39 @@ final bookManifestProvider =
       final repo = ref.watch(pronunciationRepositoryProvider);
       return repo.getManifestForBook(bookId);
     });
+
+/// Automatic (follows the device), light or dark. Saved on this device.
+final themeModeProvider = StateNotifierProvider<ThemeModePreference, ThemeMode>(
+  (ref) => ThemeModePreference(),
+);
+
+class ThemeModePreference extends StateNotifier<ThemeMode> {
+  // ponytail: restores async, so a saved manual mode can flash the device
+  // mode for one frame at launch; preload prefs in main() if it shows.
+  ThemeModePreference() : super(ThemeMode.system) {
+    _restore();
+  }
+
+  static const key = 'app_theme_mode';
+  bool _chosen = false;
+
+  Future<void> _restore() async {
+    try {
+      final saved = (await SharedPreferences.getInstance()).getString(key);
+      if (!mounted || _chosen) return;
+      state = ThemeMode.values.asNameMap()[saved] ?? state;
+    } catch (_) {
+      // No local storage: follow the device.
+    }
+  }
+
+  Future<void> choose(ThemeMode mode) async {
+    _chosen = true;
+    state = mode;
+    try {
+      await (await SharedPreferences.getInstance()).setString(key, mode.name);
+    } catch (_) {
+      // Keep the choice for this session.
+    }
+  }
+}

@@ -19,7 +19,7 @@ class StoriaApp extends ConsumerWidget {
       title: 'Loratone',
       theme: buildAppTheme(),
       darkTheme: buildAppTheme(brightness: .dark),
-      themeMode: .system,
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: kDebugMode

@@ -31,20 +31,29 @@ class CoralHead extends StatelessWidget {
 }
 
 class AquaPaper extends StatelessWidget {
-  const AquaPaper({super.key, required this.child, this.dotted = false});
+  const AquaPaper({
+    super.key,
+    required this.child,
+    this.dotted = false,
+    this.color,
+  });
   final Widget child;
   final bool dotted;
+
+  /// Paper fill; dark-mode screens pass their own surface.
+  final Color? color;
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(painter: _PaperPainter(dotted), child: child);
+      CustomPaint(painter: _PaperPainter(dotted, color), child: child);
 }
 
 class _PaperPainter extends CustomPainter {
-  const _PaperPainter(this.dotted);
+  const _PaperPainter(this.dotted, this.color);
   final bool dotted;
+  final Color? color;
   @override
   void paint(Canvas c, Size s) {
-    final p = Paint()..color = dotted ? _C.desktop : _C.surface;
+    final p = Paint()..color = color ?? (dotted ? _C.desktop : _C.surface);
     c.drawRect(Offset.zero & s, p);
     p.color = dotted ? _C.line : _C.line.withValues(alpha: .065);
     if (dotted) {
@@ -61,13 +70,22 @@ class _PaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PaperPainter old) => dotted != old.dotted;
+  bool shouldRepaint(_PaperPainter old) =>
+      dotted != old.dotted || color != old.color;
 }
 
 class AquaTitle extends StatelessWidget {
-  const AquaTitle(this.title, {super.key, this.leading});
+  const AquaTitle(
+    this.title, {
+    super.key,
+    this.leading,
+    this.trailing,
+    this.color = _C.ink,
+  });
   final String title;
   final Widget? leading;
+  final Widget? trailing;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -80,18 +98,22 @@ class AquaTitle extends StatelessWidget {
         Center(
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: leading == null ? StoriaSpacing.lg : 48,
+              horizontal: leading == null && trailing == null
+                  ? StoriaSpacing.lg
+                  : 48,
               vertical: StoriaSpacing.md,
             ),
             child: Text(
               title,
               textAlign: TextAlign.center,
-              style: aquaText(size: 14, weight: FontWeight.bold),
+              style: aquaText(size: 14, weight: FontWeight.bold, color: color),
             ),
           ),
         ),
         if (leading != null)
           Align(alignment: Alignment.centerLeft, child: leading),
+        if (trailing != null)
+          Align(alignment: Alignment.centerRight, child: trailing),
       ],
     ),
   );
