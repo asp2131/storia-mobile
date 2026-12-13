@@ -32,8 +32,9 @@ Future<void> pumpIntro(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final router = GoRouter(
+    initialLocation: '/intro',
     routes: [
-      GoRoute(path: '/', builder: (_, _) => const IntroScreen()),
+      GoRoute(path: '/intro', builder: (_, _) => const IntroScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const AccountScreen()),
     ],
   );
@@ -58,7 +59,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Preview Reading on a cloud'));
     await tester.pumpAndSettle();
     expect(find.text('Preview'), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Preview'), findsNothing);
     await tester.ensureVisible(find.text('Try a story'));
@@ -103,5 +104,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('Email me a code'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IntroScreen), findsOneWidget);
   });
 }

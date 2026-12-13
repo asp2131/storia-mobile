@@ -26,7 +26,7 @@ Use [LoratoneEntryColors](../lib/src/core/theme/loratone_entry_colors.dart) for 
 
 Use bundled Inter Regular and Bold through `aquaText`. Intro headings use 34 points, window headings 28, section titles 22, action labels 17, prose 15–16 and supporting labels 12–14. Keep regular copy at 1.3–1.45 line height. Let long labels wrap at large text sizes.
 
-Use `AquaPaper` for four-point pinstripes and its dotted variant under the collage. `AquaWindow` caps content at 420 points and groups the title lights into a single back action when available. A window without a back action uses decorative lights. `AquaButton` gives primary actions blue gloss and secondary actions silver gloss with a minimum height of 48 points. Use Cupertino symbols with text or semantic labels. Active tabs use both a filled symbol and blue ink.
+Use `AquaPaper` for four-point pinstripes and its dotted variant under the collage. `AquaWindow` caps content at 420 points and keeps the title centered. Use a back chevron for navigation and a close icon for previews. Leave the header clear of decorative dots. `AquaButton` gives primary actions blue gloss and secondary actions silver gloss with a minimum height of 48 points. Use Cupertino symbols with text or semantic labels. Active tabs use both a filled symbol and blue ink.
 
 ## Screen behavior
 

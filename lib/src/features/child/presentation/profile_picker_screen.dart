@@ -253,19 +253,15 @@ class _PickerHeader extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Positioned(
-              left: StoriaSpacing.md,
-              child: Navigator.canPop(context)
-                  ? IconButton(
-                      tooltip: 'Back',
-                      onPressed: () => Navigator.maybePop(context),
-                      icon: const Icon(
-                        CupertinoIcons.chevron_left,
-                        color: _C.ink,
-                      ),
-                    )
-                  : const AquaLights(diameter: 12),
-            ),
+            if (Navigator.canPop(context))
+              Positioned(
+                left: StoriaSpacing.md,
+                child: IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(CupertinoIcons.chevron_left, color: _C.ink),
+                ),
+              ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

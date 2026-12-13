@@ -227,7 +227,7 @@ class _Piece extends StatelessWidget {
                       Positioned.fill(
                         child: Container(
                           padding: window
-                              ? const EdgeInsets.fromLTRB(4, 17, 4, 4)
+                              ? const EdgeInsets.all(4)
                               : const EdgeInsets.fromLTRB(3, 3, 3, 7),
                           decoration: BoxDecoration(
                             color: _C.surface,
@@ -247,12 +247,6 @@ class _Piece extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (window)
-                        const Positioned(
-                          left: 6,
-                          top: 5,
-                          child: AquaLights(diameter: 7),
-                        ),
                       if (tint != null)
                         Positioned(
                           left: width * .24,

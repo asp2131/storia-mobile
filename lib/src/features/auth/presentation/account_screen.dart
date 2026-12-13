@@ -70,7 +70,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 padding: const EdgeInsets.all(StoriaSpacing.lg),
                 child: AquaWindow(
                   title: 'Loratone ID',
-                  onClose: _isBusy
+                  onBack: _isBusy
                       ? null
                       : () {
                           if (_hasSentCode) {

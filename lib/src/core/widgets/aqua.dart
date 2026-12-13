@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../theme/loratone_entry_colors.dart';
@@ -63,42 +64,11 @@ class _PaperPainter extends CustomPainter {
   bool shouldRepaint(_PaperPainter old) => dotted != old.dotted;
 }
 
-class AquaLights extends StatelessWidget {
-  const AquaLights({super.key, this.diameter = 13});
-  final double diameter;
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final color in [_C.coral, _C.sun, _C.mint])
-        Container(
-          width: diameter,
-          height: diameter,
-          margin: EdgeInsets.only(right: diameter * .38),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: _C.line),
-            gradient: RadialGradient(
-              center: const Alignment(-.2, -.58),
-              radius: .85,
-              colors: [
-                _C.surface,
-                color,
-                Color.lerp(color, _C.ink, .24)!,
-                color,
-              ],
-              stops: const [0, .45, .68, 1],
-            ),
-          ),
-        ),
-    ],
-  );
-}
-
 class AquaTitle extends StatelessWidget {
-  const AquaTitle(this.title, {super.key, this.onClose});
+  const AquaTitle(this.title, {super.key, this.leading});
   final String title;
-  final VoidCallback? onClose;
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
@@ -109,7 +79,10 @@ class AquaTitle extends StatelessWidget {
       children: [
         Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 68, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: leading == null ? StoriaSpacing.lg : 48,
+              vertical: StoriaSpacing.md,
+            ),
             child: Text(
               title,
               textAlign: TextAlign.center,
@@ -117,26 +90,8 @@ class AquaTitle extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
-          left: 0,
-          child: onClose == null
-              ? const Padding(
-                  padding: EdgeInsets.only(left: 10),
-                  child: AquaLights(),
-                )
-              : TextButton(
-                  onPressed: onClose,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.only(left: 10),
-                    minimumSize: const Size(60, 44),
-                  ),
-                  child: Semantics(
-                    label: 'Back',
-                    excludeSemantics: true,
-                    child: const AquaLights(),
-                  ),
-                ),
-        ),
+        if (leading != null)
+          Align(alignment: Alignment.centerLeft, child: leading),
       ],
     ),
   );
@@ -148,9 +103,11 @@ class AquaWindow extends StatelessWidget {
     required this.title,
     required this.child,
     this.onClose,
-  });
+    this.onBack,
+  }) : assert(onClose == null || onBack == null);
   final String title;
   final VoidCallback? onClose;
+  final VoidCallback? onBack;
   final Widget child;
   @override
   Widget build(BuildContext context) => Container(
@@ -171,7 +128,22 @@ class AquaWindow extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AquaTitle(title, onClose: onClose),
+          AquaTitle(
+            title,
+            leading: onBack == null && onClose == null
+                ? null
+                : IconButton(
+                    tooltip: onBack != null ? 'Back' : 'Close',
+                    onPressed: onBack ?? onClose,
+                    icon: Icon(
+                      onBack != null
+                          ? CupertinoIcons.chevron_left
+                          : CupertinoIcons.xmark,
+                      size: 20,
+                      color: _C.ink,
+                    ),
+                  ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 20,
