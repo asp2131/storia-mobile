@@ -11,8 +11,10 @@ import 'package:go_router/go_router.dart';
 import 'package:gooey/gooey.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/storia_colors.dart';
 import '../../core/theme/storia_motion.dart';
+import '../../core/theme/storia_spacing.dart';
 import '../../core/widgets/sketch_border.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -26,6 +28,7 @@ import '../sharing/book_links.dart';
 import '../sharing/book_sharing.dart';
 import 'application/reader_experience_controller.dart';
 import 'celebration/book_celebration_summary.dart';
+import 'data/reader_swipe_direction.dart';
 import 'domain/reader_capabilities.dart';
 import 'illustration_zoom.dart';
 import 'liquid_page_clipper.dart';
@@ -58,7 +61,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   final ValueNotifier<bool> _showChromeNotifier = ValueNotifier(true);
-  final ValueNotifier<double> _scrollOffsetNotifier = ValueNotifier(0.0);
+  int _turnStartPage = 0;
+  Offset? _turnTouch;
   late final ReaderTiltController _tiltController;
   bool _tiltStarted = false;
   late final ConfettiController _confettiController;
@@ -72,7 +76,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   String? _preloadedManifestBookId;
   bool _walkthroughDismissed = false;
 
-  // Book-finished celebration trigger: swipe up past the last page.
+  // Book-finished celebration trigger: swipe forward past the last page.
   final DateTime _openedAt = DateTime.now();
   bool _celebrationTriggered = false;
   double _overscrollAccum = 0;
@@ -85,7 +89,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _controller = ref.read(
       readerExperienceControllerProvider(widget.bookId).notifier,
     );
-    _pageController.addListener(_onPageScroll);
     _tiltController = ReaderTiltController();
     _confettiController = ConfettiController(
       duration: const Duration(seconds: 3),
@@ -100,15 +103,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _tiltController.start(enabled: !MediaQuery.disableAnimationsOf(context));
   }
 
-  void _onPageScroll() {
-    final page = _pageController.page;
-    if (page != null) _scrollOffsetNotifier.value = page;
-  }
-
-  /// Detects a deliberate upward swipe past the final page and opens the
-  /// book-finished celebration once. Accumulates drag-driven overscroll while
-  /// pinned at the last page; a short intentional pull crosses the threshold.
+  /// Track the finger without competing with PageView or illustration zoom.
+  /// Keep the origin through the snap, even after onPageChanged fires.
   bool _handleReaderScroll(ScrollNotification notification, Book book) {
+    final metrics = notification.metrics;
+    if (notification.depth != 0 || metrics is! PageMetrics) return false;
+    if (notification is ScrollStartNotification) {
+      _turnStartPage = metrics.page?.round() ?? 0;
+      _turnTouch = notification.dragDetails?.localPosition;
+    } else if (notification is ScrollUpdateNotification) {
+      _turnTouch = notification.dragDetails?.localPosition ?? _turnTouch;
+    }
+
+    // A deliberate pull past the final page opens the celebration once.
     if (_celebrationTriggered) return false;
     if (notification is ScrollStartNotification ||
         notification is ScrollEndNotification) {
@@ -131,7 +138,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     };
 
     final lastIndex = book.pages.length - 1;
-    final page = _pageController.hasClients ? _pageController.page : null;
+    final page = metrics.page;
     final atLastPage = page != null && page >= lastIndex - 0.05;
     if (!atLastPage || pull <= 0) return false;
 
@@ -173,9 +180,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       _controller.dispatch(const ReaderExperienceEnd(reason: 'screen_dispose')),
     );
     _showChromeNotifier.dispose();
-    _scrollOffsetNotifier.dispose();
     _tiltController.dispose();
-    _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
     _confettiController.dispose();
     super.dispose();
@@ -184,6 +189,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   @override
   Widget build(BuildContext context) {
     final capabilities = ref.watch(readerCapabilitiesProvider);
+    final turns = ref.watch(pageTurnSettingsProvider);
+    final useLiquid = turns.liquid && !MediaQuery.disableAnimationsOf(context);
     final bookAsync = capabilities.allowsParentNarration
         ? ref.watch(readerBookProvider(widget.bookId))
         : ref.watch(currentBookProvider(widget.bookId));
@@ -276,7 +283,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       _showChromeNotifier.value = !_showChromeNotifier.value,
                   child: PageView.builder(
                     controller: _pageController,
-                    scrollDirection: Axis.vertical,
+                    scrollDirection: turns.direction,
                     // Keep one adjacent viewport ready before the next swipe.
                     // The virtualization window below bounds decoded pages.
                     allowImplicitScrolling: true,
@@ -300,8 +307,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         builder: (context, narrationPosition) {
                           return PageRenderer(
                             page: page,
-                            pageIndex: index,
-                            scrollOffsetListenable: _scrollOffsetNotifier,
                             tiltOffsetListenable: _tiltController,
                             narrationPosition: narrationPosition,
                             isActive: index == activeIndex,
@@ -342,40 +347,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         },
                       );
 
-                      return ValueListenableBuilder<double>(
-                        valueListenable: _scrollOffsetNotifier,
-                        child: RepaintBoundary(
-                          child: (page.imageUrl ?? '').isEmpty
-                              ? pageRenderer
-                              : IllustrationZoom(
-                                  key: ValueKey(page.id),
-                                  active: index == activeIndex,
-                                  child: pageRenderer,
-                                ),
-                        ),
-                        builder: (context, scrollOffset, child) {
-                          final localOffset = scrollOffset - index;
+                      final content = RepaintBoundary(
+                        child: (page.imageUrl ?? '').isEmpty
+                            ? pageRenderer
+                            : IllustrationZoom(
+                                key: ValueKey(page.id),
+                                active: index == activeIndex,
+                                child: pageRenderer,
+                              ),
+                      );
+                      // Native paging needs no per-frame builds, clips or overdraw.
+                      if (!useLiquid) return content;
 
-                          final double progress;
-                          final bool revealFromTop;
-
-                          if (localOffset < 0) {
-                            progress = (1.0 + localOffset).clamp(0.0, 1.0);
-                            revealFromTop = false;
-                          } else if (localOffset > 0) {
-                            progress = (1.0 - localOffset).clamp(0.0, 1.0);
-                            revealFromTop = true;
-                          } else {
-                            progress = 1.0;
-                            revealFromTop = false;
-                          }
-
-                          return ClipPath(
-                            clipper: VerticalLiquidClipper(
-                              progress: progress,
-                              revealFromTop: revealFromTop,
-                            ),
-                            child: child,
+                      return ListenableBuilder(
+                        listenable: _pageController,
+                        child: content,
+                        builder: (context, child) {
+                          final offset = (_pageController.page ?? 0) - index;
+                          return LiquidPageTransition(
+                            direction: _pageController.position.axisDirection,
+                            offset: offset,
+                            turningBack: index <= _turnStartPage,
+                            touch: _turnTouch,
+                            child: child!,
                           );
                         },
                       );
@@ -403,7 +397,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           onClose:
                               widget.onExit ??
                               () => Navigator.of(context).maybePop(),
-                          onAudioSettingsTap: () => _showAudioSettings(
+                          onReaderSettingsTap: () => _showReaderSettings(
                             context,
                             c,
                             state.readerState.narrationVolume,
@@ -527,7 +521,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
-  void _showAudioSettings(
+  void _showReaderSettings(
     BuildContext context,
     ReaderExperienceControllerNotifier controller,
     double narrationVolume,
@@ -535,19 +529,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: StoriaColors.paper,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
       builder: (ctx) {
-        return _AudioSettingsSheet(
-          bookId: widget.bookId,
-          controller: controller,
-          allowsActivities: ref
-              .read(readerCapabilitiesProvider)
-              .allowsActivities,
-          initialNarrationVolume: narrationVolume,
-          initialSoundscapeVolume: soundscapeVolume,
+        return Theme(
+          data: buildAppTheme(),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: _ReaderSettingsSheet(
+                controller: controller,
+                allowsActivities: ref
+                    .read(readerCapabilitiesProvider)
+                    .allowsActivities,
+                initialNarrationVolume: narrationVolume,
+                initialSoundscapeVolume: soundscapeVolume,
+              ),
+            ),
+          ),
         );
       },
     );
@@ -627,13 +630,13 @@ class _ReaderTopBar extends StatelessWidget {
   final Book book;
   final int activePageNumber;
   final VoidCallback onClose;
-  final VoidCallback onAudioSettingsTap;
+  final VoidCallback onReaderSettingsTap;
 
   const _ReaderTopBar({
     required this.book,
     required this.activePageNumber,
     required this.onClose,
-    required this.onAudioSettingsTap,
+    required this.onReaderSettingsTap,
   });
 
   @override
@@ -746,9 +749,9 @@ class _ReaderTopBar extends StatelessWidget {
               ],
               _ChromeButton(
                 icon: Icons.tune_rounded,
-                onTap: onAudioSettingsTap,
-                semanticLabel: 'Audio settings',
-                semanticHint: 'Opens narration and ambience volume controls',
+                onTap: onReaderSettingsTap,
+                semanticLabel: 'Reader settings',
+                semanticHint: 'Choose swipe direction and adjust audio',
               ),
             ],
           ),
@@ -1508,18 +1511,16 @@ class _ChromeButton extends StatelessWidget {
 }
 
 // =============================================================================
-// Volume settings sheet
+// Reader settings sheet
 // =============================================================================
 
-class _AudioSettingsSheet extends ConsumerStatefulWidget {
-  final String bookId;
+class _ReaderSettingsSheet extends ConsumerStatefulWidget {
   final ReaderExperienceControllerNotifier controller;
   final double initialNarrationVolume;
   final double initialSoundscapeVolume;
 
   final bool allowsActivities;
-  const _AudioSettingsSheet({
-    required this.bookId,
+  const _ReaderSettingsSheet({
     required this.controller,
     required this.initialNarrationVolume,
     required this.initialSoundscapeVolume,
@@ -1527,11 +1528,11 @@ class _AudioSettingsSheet extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_AudioSettingsSheet> createState() =>
-      _AudioSettingsSheetState();
+  ConsumerState<_ReaderSettingsSheet> createState() =>
+      _ReaderSettingsSheetState();
 }
 
-class _AudioSettingsSheetState extends ConsumerState<_AudioSettingsSheet> {
+class _ReaderSettingsSheetState extends ConsumerState<_ReaderSettingsSheet> {
   late double _narrationVolume;
   late double _soundscapeVolume;
 
@@ -1575,8 +1576,67 @@ class _AudioSettingsSheetState extends ConsumerState<_AudioSettingsSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Audio Mix', style: Theme.of(context).textTheme.headlineLarge),
-          const SizedBox(height: 18),
+          Text(
+            'Reader settings',
+            style: Theme.of(context).textTheme.headlineLarge,
+          ),
+          const SizedBox(height: StoriaSpacing.lg),
+          Text(
+            'Swipe direction',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: StoriaSpacing.sm),
+          SegmentedButton<Axis>(
+            expandedInsets: EdgeInsets.zero,
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: Axis.vertical,
+                icon: Icon(Icons.swap_vert_rounded),
+                label: Text('Vertical'),
+              ),
+              ButtonSegment(
+                value: Axis.horizontal,
+                icon: Icon(Icons.swap_horiz_rounded),
+                label: Text('Horizontal'),
+              ),
+            ],
+            selected: {ref.watch(pageTurnSettingsProvider).direction},
+            onSelectionChanged: (selection) => unawaited(
+              ref
+                  .read(pageTurnSettingsProvider.notifier)
+                  .update(direction: selection.single),
+            ),
+            style: SegmentedButton.styleFrom(
+              foregroundColor: StoriaColors.ink,
+              backgroundColor: Colors.white,
+              selectedBackgroundColor: StoriaColors.ink,
+              selectedForegroundColor: StoriaColors.paperRaised,
+              side: const BorderSide(color: StoriaColors.line),
+              padding: const EdgeInsets.symmetric(horizontal: StoriaSpacing.xs),
+            ),
+          ),
+          if (!MediaQuery.disableAnimationsOf(context)) ...[
+            const SizedBox(height: StoriaSpacing.sm),
+            SwitchListTile.adaptive(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: StoriaSpacing.xs,
+              ),
+              title: Text(
+                'Liquid page turns',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              value: ref.watch(pageTurnSettingsProvider).liquid,
+              onChanged: (enabled) => unawaited(
+                ref
+                    .read(pageTurnSettingsProvider.notifier)
+                    .update(liquid: enabled),
+              ),
+            ),
+          ],
+          const SizedBox(height: StoriaSpacing.sm),
+          Text('Audio Mix', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: StoriaSpacing.sm),
           _VolumeRow(
             icon: Icons.record_voice_over_rounded,
             label: 'Narration',

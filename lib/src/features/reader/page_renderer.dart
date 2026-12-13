@@ -14,18 +14,8 @@ import 'overlay/text_overlay_utils.dart';
 import 'page_loading_shader.dart';
 import 'pronunciation_highlight.dart';
 
-// Parallax multipliers for depth-layer illusion (Feature 1).
-// The active page is at localOffset 0. As user scrolls, localOffset goes from
-// ~ -1 (page above) to 0 (active) to ~ +1 (page below). Layers translate by
-// `localOffset * pageHeight * multiplier` so slower layers lag, faster layers
-// lead, creating depth.
-const double _kBackgroundParallax = 0.5;
-const double _kTextParallax = 1.0;
-
 class PageRenderer extends StatefulWidget {
   final PageData page;
-  final int pageIndex;
-  final ValueListenable<double>? scrollOffsetListenable;
   final ValueListenable<Offset>? tiltOffsetListenable;
   final Duration narrationPosition;
   final bool isActive;
@@ -40,8 +30,6 @@ class PageRenderer extends StatefulWidget {
   const PageRenderer({
     super.key,
     required this.page,
-    this.pageIndex = 0,
-    this.scrollOffsetListenable,
     this.tiltOffsetListenable,
     required this.narrationPosition,
     required this.isActive,
@@ -115,9 +103,6 @@ class _PageRendererState extends State<PageRenderer> {
       _sourceImageSize = size;
     });
   }
-
-  double _localOffsetFor(double scrollOffset) =>
-      scrollOffset - widget.pageIndex;
 
   /// Placeholder fill behind a still-loading / missing illustration. Tracks the
   /// (system) brightness so a dark-mode reader doesn't flash a light panel.
@@ -197,13 +182,8 @@ class _PageRendererState extends State<PageRenderer> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            _parallaxLayer(
-              multiplier: _kBackgroundParallax,
-              pageHeight: container.height,
-              child: _tiltLayer(child: RepaintBoundary(child: imageLayer)),
-            ),
-            // Text layer stays at neutral parallax (multiplier 1.0 = 0 shift)
-            // and must remain a direct child of Stack so Positioned works.
+            // The page turn reveals the artwork and its tappable text together.
+            _tiltLayer(child: RepaintBoundary(child: imageLayer)),
             textLayer,
           ],
         );
@@ -224,43 +204,6 @@ class _PageRendererState extends State<PageRenderer> {
       child: child,
       builder: (context, tilt, child) =>
           Transform.translate(offset: tilt, child: child!),
-    );
-  }
-
-  /// Wraps [child] in a scroll-driven parallax transform. If no scroll
-  /// listenable was provided, the child is rendered as-is (no extra rebuilds).
-  ///
-  /// Parallax range is bounded: the translation is `localOffset * pageHeight *
-  /// (multiplier - 1.0)` relative to a neutral layer, then clamped so no layer
-  /// ever exceeds ~30% of page height of vertical shift.
-  Widget _parallaxLayer({
-    required double multiplier,
-    required double pageHeight,
-    required Widget child,
-  }) {
-    final listenable = widget.scrollOffsetListenable;
-    if (listenable == null) {
-      return child;
-    }
-    return ValueListenableBuilder<double>(
-      valueListenable: listenable,
-      child: child,
-      builder: (context, scrollOffset, child) {
-        final localOffset = _localOffsetFor(scrollOffset);
-        // Raw shift in logical pixels. At localOffset = 1, a layer with
-        // multiplier = 1 shifts by pageHeight (one full page). With multiplier
-        // = 0.5 the layer shifts half — producing the "slower" depth look.
-        // We subtract `localOffset * pageHeight` (baseline page scroll) from
-        // each layer so the neutral 1.0 layer has zero translation. The result
-        // is a relative parallax offset vs. the base page motion.
-        final relativeShift =
-            localOffset * pageHeight * (multiplier - _kTextParallax);
-        final bounded = relativeShift.clamp(
-          -pageHeight * 0.3,
-          pageHeight * 0.3,
-        );
-        return Transform.translate(offset: Offset(0, bounded), child: child!);
-      },
     );
   }
 
