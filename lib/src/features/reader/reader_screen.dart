@@ -27,6 +27,7 @@ import '../sharing/book_sharing.dart';
 import 'application/reader_experience_controller.dart';
 import 'celebration/book_celebration_summary.dart';
 import 'domain/reader_capabilities.dart';
+import 'illustration_zoom.dart';
 import 'liquid_page_clipper.dart';
 import 'overlay/text_overlay_utils.dart';
 import 'page_like_button.dart';
@@ -343,7 +344,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
                       return ValueListenableBuilder<double>(
                         valueListenable: _scrollOffsetNotifier,
-                        child: RepaintBoundary(child: pageRenderer),
+                        child: RepaintBoundary(
+                          child: (page.imageUrl ?? '').isEmpty
+                              ? pageRenderer
+                              : IllustrationZoom(
+                                  key: ValueKey(page.id),
+                                  active: index == activeIndex,
+                                  child: pageRenderer,
+                                ),
+                        ),
                         builder: (context, scrollOffset, child) {
                           final localOffset = scrollOffset - index;
 
