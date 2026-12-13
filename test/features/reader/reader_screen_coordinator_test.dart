@@ -87,8 +87,10 @@ void main() {
     expect(coordinatorLog.actions, hasLength(1));
     expect(coordinatorLog.actions.single, isA<ReaderExperienceStart>());
 
-    // Tap the narration icon (headphones icon) inside the pill.
-    await tester.tap(find.byIcon(Icons.headphones_rounded));
+    await tester.tap(find.bySemanticsLabel('Open audio controls'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Read'));
     // Avoid pumpAndSettle here; reader chrome animations can keep this
     // coordinator routing assertion waiting longer than necessary.
     await tester.pump();
@@ -120,9 +122,8 @@ void main() {
           activeChildProfileIdProvider.overrideWith(
             (ref) => 'reader-test-child',
           ),
-          currentBookProvider(
-            'book-multi',
-          ).overrideWith((ref) async => _multiPageBook),
+          currentBookProvider('book-multi')
+              .overrideWith((ref) async => _multiPageBook),
           bookManifestProvider('book-multi').overrideWith((ref) async => null),
           readerSessionProvider.overrideWith((ref) => _FakeReaderSession()),
           readerExperienceControllerProvider.overrideWith(
@@ -404,12 +405,10 @@ void main() {
             activeChildProfileIdProvider.overrideWith(
               (ref) => 'reader-test-child',
             ),
-            currentBookProvider(
-              'book-multi',
-            ).overrideWith((ref) async => _multiPageBook),
-            bookManifestProvider(
-              'book-multi',
-            ).overrideWith((ref) async => null),
+            currentBookProvider('book-multi')
+                .overrideWith((ref) async => _multiPageBook),
+            bookManifestProvider('book-multi')
+                .overrideWith((ref) async => null),
             readerSessionProvider.overrideWith((ref) => _FakeReaderSession()),
             readerExperienceControllerProvider.overrideWith(
               () => _FakeReaderExperienceControllerNotifier._(

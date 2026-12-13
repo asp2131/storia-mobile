@@ -1,15 +1,16 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/storia_colors.dart';
+import '../../../core/theme/loratone_entry_colors.dart';
 import '../../../core/theme/storia_spacing.dart';
-import '../../../core/widgets/sketch_button.dart';
-import '../../../core/widgets/sketch_card.dart';
-import '../../../core/widgets/watercolor_scaffold.dart';
+import '../../../core/widgets/aqua.dart';
 import '../../../routing/journey/journey_actions.dart';
 import '../data/child_profile_providers.dart';
 import '../domain/child_profile.dart';
 import 'add_child_screen.dart';
+
+typedef _C = LoratoneEntryColors;
 
 class ProfilePickerScreen extends ConsumerWidget {
   const ProfilePickerScreen({super.key});
@@ -30,30 +31,75 @@ class ProfilePickerScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      backgroundColor: StoriaColors.paper,
-      appBar: AppBar(
-        title: const Text('Choose Reader'),
-        automaticallyImplyLeading: Navigator.of(context).canPop(),
-      ),
-      body: WatercolorScaffold(
-        child: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: () => ref.refresh(childProfilesProvider.future),
-            child: profiles.when(
-              loading: () => const _ProfilePickerLoading(),
-              error: (error, _) => _ProfilePickerError(
-                message: '$error',
-                onRetry: () => ref.invalidate(childProfilesProvider),
-              ),
-              data: (profiles) => _ProfilePickerContent(
-                profiles: profiles,
-                activeId: activeId,
-                isSaving: selectionState.isLoading,
-                onSelect: (profile) => _selectProfile(context, ref, profile),
+      backgroundColor: _C.desktop,
+      body: Column(
+        children: [
+          const _PickerHeader(),
+          Expanded(
+            child: AquaPaper(
+              dotted: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomLeft,
+                    end: Alignment.topRight,
+                    colors: [
+                      _C.foam,
+                      _C.foam.withValues(alpha: 0),
+                      _C.butter.withValues(alpha: 0),
+                      _C.butter,
+                    ],
+                    stops: const [0, .32, .68, 1],
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: RefreshIndicator(
+                    onRefresh: () => ref.refresh(childProfilesProvider.future),
+                    child: profiles.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => ListView(
+                        padding: const EdgeInsets.all(StoriaSpacing.xl),
+                        children: [
+                          const SizedBox(height: 80),
+                          Center(
+                            child: AquaWindow(
+                              title: 'Could not load child profiles',
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$error',
+                                    style: aquaText(),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: StoriaSpacing.lg),
+                                  AquaButton(
+                                    label: 'Try Again',
+                                    onPressed: () =>
+                                        ref.invalidate(childProfilesProvider),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      data: (profiles) => _ProfilePickerContent(
+                        profiles: profiles,
+                        activeId: activeId,
+                        isSaving: selectionState.isLoading,
+                        onSelect: (profile) =>
+                            _selectProfile(context, ref, profile),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -97,163 +143,293 @@ class _ProfilePickerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth >= 720 ? 640.0 : double.infinity;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(
-            StoriaSpacing.xl,
-            StoriaSpacing.xl,
-            StoriaSpacing.xl,
-            StoriaSpacing.xxl,
-          ),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Who is reading today?',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            color: StoriaColors.ink,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: StoriaSpacing.sm),
-                    Text(
-                      'Pick a child profile so Loratone can save reading progress and analytics to the right reader.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: StoriaColors.inkMuted,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: StoriaSpacing.xl),
-                    if (profiles.isEmpty)
-                      const _NoProfilesCard()
-                    else ...[
-                      ...profiles.map(
-                        (profile) => Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: StoriaSpacing.lg,
-                          ),
-                          child: _ProfileChoiceCard(
-                            profile: profile,
-                            isSelected: profile.id == activeId,
-                            isSaving: isSaving,
-                            onTap: () => onSelect(profile),
-                          ),
+      builder: (context, box) {
+        final width = box.maxWidth - StoriaSpacing.xxl;
+        final compact = width < 540;
+        final single = width < 274 || scale > 1.3;
+        final gap = compact ? StoriaSpacing.md : StoriaSpacing.xl;
+        final cardWidth = single
+            ? width.clamp(0, 320).toDouble()
+            : compact
+            ? (width - gap) / 2
+            : 242.0;
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: StoriaSpacing.lg,
+                vertical: StoriaSpacing.xxl,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Center(
+                    child: CustomPaint(
+                      painter: const _Underline(),
+                      child: Text(
+                        'Who’s reading?',
+                        textAlign: TextAlign.center,
+                        style: aquaText(
+                          size: compact ? 32 : 54,
+                          weight: FontWeight.bold,
+                          height: 1.1,
                         ),
                       ),
-                      const SizedBox(height: StoriaSpacing.sm),
-                      SketchButton(
-                        label: 'Add another child',
-                        leading: const Icon(Icons.add_rounded),
-                        tone: SketchButtonTone.secondary,
-                        onPressed: isSaving
-                            ? null
-                            : () => pushAddProfile(context),
+                    ),
+                  ),
+                  const SizedBox(height: StoriaSpacing.xl),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: compact ? 255 : 500),
+                    child: Text(
+                      'Choose your name so we can save your place.',
+                      textAlign: TextAlign.center,
+                      style: aquaText(
+                        size: compact ? 16 : 17,
+                        color: _C.inkMuted,
+                        height: 1.45,
                       ),
-                    ],
-                  ],
-                ),
+                    ),
+                  ),
+                  const SizedBox(height: StoriaSpacing.xxl),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1040),
+                    child: Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final (i, profile) in profiles.indexed)
+                          SizedBox(
+                            width: cardWidth,
+                            child: _ProfileChoiceCard(
+                              key: ValueKey(profile.id),
+                              index: i,
+                              compact: compact,
+                              profile: profile,
+                              selected: activeId == profile.id,
+                              onTap: isSaving ? null : () => onSelect(profile),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: StoriaSpacing.xxl),
+                  SizedBox(
+                    width: 230,
+                    child: AquaButton(
+                      label: 'Add another child',
+                      icon: CupertinoIcons.add,
+                      secondary: true,
+                      onPressed: isSaving
+                          ? null
+                          : () => pushAddProfile(context),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         );
       },
     );
   }
 }
 
-class _ProfileChoiceCard extends StatelessWidget {
-  const _ProfileChoiceCard({
-    required this.profile,
-    required this.isSelected,
-    required this.isSaving,
-    required this.onTap,
-  });
+class _PickerHeader extends StatelessWidget {
+  const _PickerHeader();
+  @override
+  Widget build(BuildContext context) => AquaPaper(
+    child: SafeArea(
+      bottom: false,
+      child: Container(
+        height: 62,
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: _C.line)),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              left: StoriaSpacing.md,
+              child: Navigator.canPop(context)
+                  ? IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.maybePop(context),
+                      icon: const Icon(
+                        CupertinoIcons.chevron_left,
+                        color: _C.ink,
+                      ),
+                    )
+                  : const AquaLights(diameter: 12),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CoralHead(size: 30),
+                const SizedBox(width: StoriaSpacing.sm),
+                Text(
+                  'Loratone',
+                  textScaler: TextScaler.noScaling,
+                  style: aquaText(size: 23, weight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
-  final ChildProfile profile;
-  final bool isSelected;
-  final bool isSaving;
-  final VoidCallback onTap;
+class _Underline extends CustomPainter {
+  const _Underline();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height + 6;
+    canvas.drawPath(
+      Path()
+        ..moveTo(.48 * w, h + 3)
+        ..quadraticBezierTo(.72 * w, h - 4, .98 * w, h)
+        ..lineTo(.73 * w, h + 3),
+      Paint()
+        ..color = _C.sun
+        ..strokeWidth = 5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
 
   @override
+  bool shouldRepaint(_Underline old) => false;
+}
+
+class _ProfileChoiceCard extends StatelessWidget {
+  const _ProfileChoiceCard({
+    super.key,
+    required this.profile,
+    required this.index,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  });
+  final ChildProfile profile;
+  final int index;
+  final bool selected, compact;
+  final VoidCallback? onTap;
+  @override
   Widget build(BuildContext context) {
-    final borderColor = isSelected ? StoriaColors.sageDeep : StoriaColors.line;
+    final subtitle = [
+      'Ages ${profile.ageBand.replaceAll('-', '–')}',
+      if (profile.readingLevel?.isNotEmpty ?? false) profile.readingLevel,
+    ].join(' • ');
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(compact ? 14 : 18),
+      side: BorderSide(
+        color: selected ? _C.deepMint : _C.edge,
+        width: selected ? 2 : 1,
+      ),
+    );
     return Semantics(
       button: true,
-      selected: isSelected,
+      selected: selected,
       label: 'Choose ${profile.displayName}',
-      child: SketchCard(
-        borderColor: borderColor,
-        color: isSelected ? const Color(0xFFF2F9E8) : StoriaColors.paperRaised,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: isSaving ? null : onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(StoriaSpacing.sm),
-            child: Row(
+      child: DecoratedBox(
+        decoration: ShapeDecoration(shape: shape, shadows: _C.shadow),
+        child: Material(
+          color: _C.surface,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: StoriaColors.mustard,
-                  foregroundColor: StoriaColors.ink,
-                  child: Text(
-                    profile.initials,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
+                AspectRatio(
+                  aspectRatio: compact ? 1 : 1.30,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _ReaderPortrait(index),
+                      if (profile.isDefault)
+                        Positioned(
+                          bottom: StoriaSpacing.sm,
+                          left: StoriaSpacing.sm,
+                          child: Container(
+                            decoration: const ShapeDecoration(
+                              shape: StadiumBorder(),
+                              color: _C.surface,
+                              shadows: _C.shadow,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: StoriaSpacing.sm,
+                              vertical: StoriaSpacing.xs,
+                            ),
+                            child: Text(
+                              'Default',
+                              style: aquaText(
+                                size: 11,
+                                weight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: StoriaSpacing.lg),
-                Expanded(
+                Padding(
+                  padding: EdgeInsets.all(
+                    compact ? StoriaSpacing.md : StoriaSpacing.lg,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Flexible(
+                          Expanded(
                             child: Text(
                               profile.displayName,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(
-                                    color: StoriaColors.ink,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                              style: aquaText(
+                                size: compact ? 21 : 24,
+                                weight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                          if (profile.isDefault) ...[
-                            const SizedBox(width: StoriaSpacing.sm),
-                            const _DefaultBadge(),
-                          ],
+                          Container(
+                            width: compact ? 26 : 34,
+                            height: compact ? 26 : 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: selected ? null : _C.gloss,
+                              color: selected ? _C.deepMint : null,
+                              boxShadow: _C.shadow,
+                            ),
+                            child: Icon(
+                              selected
+                                  ? CupertinoIcons.check_mark
+                                  : CupertinoIcons.chevron_right,
+                              size: compact ? 16 : 19,
+                              color: _C.surface,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: StoriaSpacing.xs),
                       Text(
-                        _subtitleFor(profile),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: StoriaColors.inkMuted,
+                        subtitle,
+                        style: aquaText(
+                          size: compact ? 13 : 14,
+                          color: _C.inkMuted,
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: StoriaSpacing.md),
-                Icon(
-                  isSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.arrow_forward_ios_rounded,
-                  color: isSelected ? StoriaColors.sageDeep : StoriaColors.ink,
-                  semanticLabel: isSelected ? 'Selected' : null,
                 ),
               ],
             ),
@@ -262,150 +438,54 @@ class _ProfileChoiceCard extends StatelessWidget {
       ),
     );
   }
-
-  String _subtitleFor(ChildProfile profile) {
-    final parts = <String>[profile.ageBand];
-    final readingLevel = profile.readingLevel;
-    if (readingLevel != null && readingLevel.isNotEmpty) {
-      parts.add(readingLevel);
-    }
-    return parts.join(' • ');
-  }
 }
 
-class _DefaultBadge extends StatelessWidget {
-  const _DefaultBadge();
-
+class _ReaderPortrait extends StatelessWidget {
+  const _ReaderPortrait(this.index);
+  final int index;
+  // Crop the bundled illustrations in proportion to the card, including the
+  // transparent margins around the cloud drawing.
+  static const art = [
+    ('cloud.png', _C.butter, 2.78, -.56, -.025),
+    ('unicorn.webp', _C.foam, 1.62, -.08, -.29),
+    ('runner.png', _C.lilac, 1.25, -.06, 0.0),
+    ('heart.webp', _C.blush, 1.53, -.27, -.16),
+  ];
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: StoriaColors.sage,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: StoriaColors.sageDeep),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        child: Text(
-          'Default',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: StoriaColors.ink,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NoProfilesCard extends StatelessWidget {
-  const _NoProfilesCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return SketchCard(
-      child: Column(
-        children: [
-          const Icon(
-            Icons.child_care_rounded,
-            size: 44,
-            color: StoriaColors.inkMuted,
-          ),
-          const SizedBox(height: StoriaSpacing.md),
-          const Text(
-            'No child profiles yet',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: StoriaColors.ink,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: StoriaSpacing.sm),
-          const Text(
-            'Create a child profile to start saving progress for this reader.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: StoriaColors.inkMuted, height: 1.35),
-          ),
-          const SizedBox(height: StoriaSpacing.xl),
-          SketchButton(
-            label: 'Add child profile',
-            leading: const Icon(Icons.add_rounded),
-            onPressed: () => pushAddProfile(context),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfilePickerLoading extends StatelessWidget {
-  const _ProfilePickerLoading();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        const SizedBox(height: 220),
-        Center(child: CircularProgressIndicator()),
-      ],
-    );
-  }
-}
-
-class _ProfilePickerError extends StatelessWidget {
-  const _ProfilePickerError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(StoriaSpacing.xl),
-      children: [
-        const SizedBox(height: 80),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SketchCard(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.cloud_off_rounded,
-                    size: 44,
-                    color: StoriaColors.danger,
-                  ),
-                  const SizedBox(height: StoriaSpacing.md),
-                  Text(
-                    'Could not load child profiles',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: StoriaColors.ink,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: StoriaSpacing.sm),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StoriaColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: StoriaSpacing.xl),
-                  SketchButton(
-                    label: 'Try Again',
-                    leading: const Icon(Icons.refresh_rounded),
-                    onPressed: onRetry,
-                  ),
-                ],
+    final (asset, color, scale, x, y) = art[index % art.length];
+    return ColoredBox(
+      color: color,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          return Stack(
+            children: [
+              Positioned(
+                left: w * x,
+                top: w * y,
+                width: w * scale,
+                child: Image.asset(
+                  'assets/images/intro/$asset',
+                  excludeFromSemantics: true,
+                  color: color,
+                  colorBlendMode: BlendMode.darken,
+                ),
               ),
-            ),
-          ),
-        ),
-      ],
+              Positioned(
+                top: StoriaSpacing.lg,
+                left: index.isEven ? StoriaSpacing.sm : null,
+                right: index.isOdd ? StoriaSpacing.sm : null,
+                child: Icon(
+                  CupertinoIcons.sparkles,
+                  size: 26,
+                  color: index.isEven ? _C.coral : _C.deepMint,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

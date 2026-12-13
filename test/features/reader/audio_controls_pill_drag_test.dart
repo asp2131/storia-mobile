@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gooey/gooey.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:loratone/src/features/reader/reader_screen.dart';
 
@@ -33,7 +34,14 @@ Widget _harness() {
   );
 }
 
+Future<void> _open(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('Open audio controls'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('idle pill does not mount a gooey wobble overlay', (
     tester,
   ) async {
@@ -63,11 +71,8 @@ void main() {
       await tester.pumpWidget(_harness());
       await tester.pumpAndSettle();
 
-      final pillFinder = find
-          .byWidgetPredicate(
-            (w) => w is SizedBox && w.width == 120 && w.height == 120,
-          )
-          .first;
+      await _open(tester);
+      final pillFinder = find.byKey(const ValueKey('reader-dial'));
       final pillCenter = tester.getCenter(pillFinder);
 
       final gesture = await tester.startGesture(pillCenter);
@@ -86,7 +91,7 @@ void main() {
 
       // Regression: the trail blob must protrude beyond the pill radius.
       // Otherwise the gooey overlay is mounted but completely hidden under
-      // the opaque 120px pill body.
+      // the opaque pill body.
       final trailBox = tester.widget<SizedBox>(
         find.byKey(const ValueKey('audio-controls-gooey-trail')),
       );
@@ -101,12 +106,12 @@ void main() {
       final matrix = trailTransform.transform.storage;
       final trailOffset = Offset(matrix[12], matrix[13]);
       final trailProtrusion = trailOffset.distance + (trailBox.width! / 2);
-      expect(trailProtrusion, greaterThan(60.0));
+      expect(trailProtrusion, greaterThan(68.0));
 
       await gesture.up();
       await tester.pumpAndSettle();
 
-      // After the release outro completes the overlay unmounts.
+      // After release the overlay unmounts.
       expect(find.byType(GooeyZone), findsNothing);
     },
   );
@@ -124,14 +129,8 @@ void main() {
     await tester.pumpWidget(_harness());
     await tester.pumpAndSettle();
 
-    // Locate the actual pill RenderBox: the 120x120 SizedBox that visually
-    // represents the circle. AudioControlsPill itself is Positioned.fill, so
-    // its center is the screen center, not the pill — we need the inner box.
-    final pillFinder = find
-        .byWidgetPredicate(
-          (w) => w is SizedBox && w.width == 120 && w.height == 120,
-        )
-        .first;
+    await _open(tester);
+    final pillFinder = find.byKey(const ValueKey('reader-dial'));
 
     final initialCenter = tester.getCenter(pillFinder);
 
@@ -163,6 +162,49 @@ void main() {
       centerAfterDrag2,
       isNot(equals(centerAfterDrag1)),
       reason: 'Drag 2 should move the pill from its new position',
+    );
+  });
+
+  testWidgets('tab fades, docks on either edge and remembers the drop height', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_harness());
+    await tester.pumpAndSettle();
+    final tab = find.bySemanticsLabel('Open audio controls');
+    final initial = tester.getRect(tab);
+    expect(initial.right, 390);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final fade = find.byType(AnimatedOpacity);
+    expect(tester.widget<AnimatedOpacity>(fade).opacity, .55);
+
+    await tester.timedDrag(
+      tab,
+      const Offset(-270, -300),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    final dropped = tester.getRect(tab);
+    expect(dropped.left, 0);
+    expect(dropped.top, closeTo(initial.top - 300, 1));
+    await _open(tester);
+    await tester.tap(find.byTooltip('Hide audio controls'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tab), dropped);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_harness());
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tab), dropped);
+    await tester.drag(tab, const Offset(260, -500));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tab).right, 390);
+    await _open(tester);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('reader-dial'))).dy,
+      greaterThanOrEqualTo(56),
     );
   });
 }

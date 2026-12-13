@@ -19,8 +19,7 @@ final readerWalkthroughSeenProvider =
       ref,
     ) {
       final childId = ref.watch(activeChildProfileIdProvider);
-      return ReaderWalkthroughSeenNotifier(childId: childId)
-        ..load();
+      return ReaderWalkthroughSeenNotifier(childId: childId)..load();
     });
 
 class ReaderWalkthroughSeenNotifier extends StateNotifier<AsyncValue<bool>> {
@@ -85,18 +84,16 @@ class _ReaderWalkthroughState extends ConsumerState<ReaderWalkthrough> {
   static const _steps = <_WalkthroughStep>[
     _WalkthroughStep(
       title: 'Listen to the Story',
-      message: 'Tap here to hear the words read out loud.',
+      message: 'Tap the headphones, then Read to hear the story.',
       icon: Icons.play_arrow_rounded,
       color: Color(0xFFF59E0B), // amber — narration
-      bubbleAlignment: Alignment(
-        -0.65,
-        0.15,
-      ), // left of center, above the pill
+      bubbleAlignment: Alignment(-0.65, 0.15), // left of center, above the pill
       arrowAlignment: Alignment.bottomLeft,
     ),
     _WalkthroughStep(
       title: 'Story Sounds',
-      message: 'Tap here for gentle background sounds.',
+      message:
+          'Tap Sounds for background audio. Tap the minus to hide the dial.',
       icon: Icons.graphic_eq_rounded,
       color: Color(0xFF14B8A6), // teal — soundscape
       bubbleAlignment: Alignment(0.65, 0.15), // right of center
@@ -177,11 +174,7 @@ class _ReaderWalkthroughState extends ConsumerState<ReaderWalkthrough> {
                 StoriaMotion.medium,
                 curve: StoriaMotion.emphasized,
               ),
-              acts: const [
-                .fadeIn(),
-                .slideY(from: 0.3),
-                .scale(from: 0.9),
-              ],
+              acts: const [.fadeIn(), .slideY(from: 0.3), .scale(from: 0.9)],
               child: _WalkthroughBubble(
                 step: step,
                 stepNumber: _step + 1,
@@ -302,10 +295,7 @@ class _WalkthroughBubble extends StatelessWidget {
                 style: TextButton.styleFrom(
                   foregroundColor: StoriaColors.inkMuted,
                 ),
-                child: Text(
-                  'Skip',
-                  style: GoogleFonts.baloo2(fontSize: 14),
-                ),
+                child: Text('Skip', style: GoogleFonts.baloo2(fontSize: 14)),
               ),
               SketchButton(
                 label: isLast ? 'Let\u2019s Read!' : 'Next',

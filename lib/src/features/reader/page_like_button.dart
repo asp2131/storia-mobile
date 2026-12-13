@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/theme/loratone_entry_colors.dart';
 
 import '../../core/theme/storia_colors.dart';
 import '../../data/analytics_repository.dart';
@@ -27,12 +28,11 @@ final pageLikesProvider = StateNotifierProvider.autoDispose
       (ref, key) => PageLikesNotifier(key),
     );
 
-typedef GuestLikeReporter =
-    Future<void> Function({
-      required String bookId,
-      required int pageNumber,
-      required int likes,
-    });
+typedef GuestLikeReporter = Future<void> Function({
+  required String bookId,
+  required int pageNumber,
+  required int likes,
+});
 
 /// Counts likes from readers who have not signed up.
 ///
@@ -110,7 +110,7 @@ class PageLikesNotifier extends StateNotifier<Map<String, int>> {
 
 /// Heart button a reader can tap as many times as they like on a page.
 ///
-/// Must be a direct child of the reader [Stack].
+/// Fits into a single toolbar action.
 class PageLikeButton extends ConsumerStatefulWidget {
   const PageLikeButton({
     super.key,
@@ -144,7 +144,7 @@ class PageLikeButton extends ConsumerStatefulWidget {
 }
 
 class _PageLikeButtonState extends ConsumerState<PageLikeButton> {
-  static const _size = 56.0;
+  static const _size = 48.0;
   static const _maxFloaters = 12;
 
   final _floaters = <int>[];
@@ -239,84 +239,59 @@ class _PageLikeButtonState extends ConsumerState<PageLikeButton> {
       pageLikesProvider(_key).select((likes) => likes[widget.pageId] ?? 0),
     );
     final liked = count > 0;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-
-    return Positioned(
-      right: 16,
-      // Sits level with the audio dial (120px, same base inset).
-      bottom: math.max(28.0, safeBottom + 12.0) + 14,
+    return SizedBox.square(
+      dimension: _size,
       child: Stack(
         clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
+        alignment: Alignment.center,
         children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                button: true,
-                label: 'Love this page',
-                value: count == 1 ? '1 like' : '$count likes',
-                hint: widget.repeatable
-                    ? 'Tap as many times as you like'
-                    : (liked ? 'You love this page' : 'Tap to love this page'),
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: Material(
-                      color: const Color.fromRGBO(10, 15, 25, 0.35),
-                      shape: const CircleBorder(
-                        side: BorderSide(
-                          color: Color.fromRGBO(255, 255, 255, 0.28),
-                        ),
-                      ),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: _like,
-                        child: SizedBox(
-                          width: _size,
-                          height: _size,
-                          // Re-keyed per tap so every like pops again.
-                          child: TweenAnimationBuilder<double>(
-                            key: ValueKey(_taps),
-                            tween: Tween(begin: _taps == 0 ? 1 : 1.45, end: 1),
-                            duration: const Duration(milliseconds: 420),
-                            curve: Curves.elasticOut,
-                            builder: (context, scale, child) =>
-                                Transform.scale(scale: scale, child: child),
-                            child: Icon(
-                              liked
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              color: liked ? StoriaColors.heart : Colors.white,
-                              size: 28,
-                            ),
-                          ),
-                        ),
+          Semantics(
+            button: true,
+            label: 'Love this page',
+            value: count == 1 ? '1 like' : '$count likes',
+            hint: widget.repeatable
+                ? 'Tap as many times as you like'
+                : (liked ? 'You love this page' : 'Tap to love this page'),
+            child: IconButton(
+              onPressed: _like,
+              icon: TweenAnimationBuilder<double>(
+                key: ValueKey(_taps),
+                tween: Tween(begin: _taps == 0 ? 1 : 1.3, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.elasticOut,
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: Icon(
+                  liked ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
+                  color: liked
+                      ? LoratoneEntryColors.coral
+                      : LoratoneEntryColors.ink,
+                ),
+              ),
+            ),
+          ),
+          if (liked && widget.repeatable)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: DecoratedBox(
+                    decoration: const ShapeDecoration(
+                      color: LoratoneEntryColors.blush,
+                      shape: StadiumBorder(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        count > 999 ? '999+' : '$count',
+                        style: aquaText(size: 10, weight: FontWeight.bold),
                       ),
                     ),
                   ),
                 ),
               ),
-              SizedBox(
-                height: 18,
-                child: liked && widget.repeatable
-                    ? ExcludeSemantics(
-                        child: Text(
-                          count > 999 ? '999+' : '$count',
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            shadows: const [
-                              Shadow(color: Colors.black54, blurRadius: 6),
-                            ],
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ],
-          ),
+            ),
           for (final id in _floaters)
             _FloatingHeart(
               key: ValueKey(id),
@@ -350,14 +325,14 @@ class _FloatingHeart extends StatelessWidget {
         child: ExcludeSemantics(
           child:
               Icon(
-                    Icons.favorite_rounded,
+                    CupertinoIcons.heart_fill,
                     color: StoriaColors.heart,
                     size: size,
                   )
                   .animate(onComplete: (_) => onDone())
                   .move(
                     begin: Offset.zero,
-                    end: Offset(drift, -rise),
+                    end: Offset(drift, rise),
                     duration: 900.ms,
                     curve: Curves.easeOutCubic,
                   )

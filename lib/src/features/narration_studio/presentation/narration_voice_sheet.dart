@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/loratone_entry_colors.dart';
 
 import '../../../core/theme/storia_colors.dart';
 import '../../../data/analytics_repository.dart';
@@ -264,64 +267,48 @@ class NarrationVoiceChip extends ConsumerWidget {
     final name = track == null ? 'Default Voice' : "${track.label}'s voice";
     final sub = track == null ? 'BUILT-IN NARRATOR' : 'RECORDED FOR THIS BOOK';
     final color = track == null
-        ? StoriaColors.mustard
+        ? LoratoneEntryColors.sun
         : _avatarColorFor(track.id);
-
     return Semantics(
+      label: 'Narrator $name. $sub',
       button: true,
-      label: 'Narrator $name. Opens the voice list.',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(10, 15, 25, 0.55),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: const Color.fromRGBO(255, 255, 255, 0.22),
-            ),
+      child: DecoratedBox(
+        decoration: const ShapeDecoration(
+          shape: StadiumBorder(
+            side: BorderSide(color: LoratoneEntryColors.edge),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NarrationAvatar(
-                initial: track == null ? 'D' : _initialOf(track.label),
-                color: color,
-                size: 32,
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
+          gradient: LoratoneEntryColors.silver,
+          shadows: LoratoneEntryColors.shadow,
+        ),
+        child: TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: LoratoneEntryColors.ink,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(48, 48),
+          ),
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                NarrationAvatar(
+                  initial: track == null
+                      ? 'D'
+                      : track.label.characters.firstOrNull ?? '?',
+                  color: color,
+                  size: 28,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
                     name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      height: 1.1,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: aquaText(size: 13, weight: FontWeight.bold),
                   ),
-                  Text(
-                    sub,
-                    style: const TextStyle(
-                      color: Color.fromRGBO(255, 255, 255, 0.62),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 11,
-                      letterSpacing: 0.6,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: Color.fromRGBO(255, 255, 255, 0.7),
-              ),
-            ],
+                ),
+                const Icon(CupertinoIcons.chevron_down, size: 14),
+              ],
+            ),
           ),
         ),
       ),
@@ -373,10 +360,10 @@ class NarrationAvatar extends StatelessWidget {
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       child: Text(
         initial,
-        style: TextStyle(
+        style: aquaText(
           color: StoriaColors.ink,
-          fontWeight: FontWeight.w800,
-          fontSize: size * 0.4,
+          weight: FontWeight.bold,
+          size: size * 0.4,
         ),
       ),
     );

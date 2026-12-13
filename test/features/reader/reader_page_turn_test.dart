@@ -88,13 +88,23 @@ void main() {
     }
   }
 
+  testWidgets('toolbar jumps to the chosen page', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('The Last Light'));
+    await settle(tester);
+    await tester.tap(find.text('2'));
+    await settle(tester);
+    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(tester.widget<PageView>(pages).controller!.page, 1);
+  });
+
   testWidgets('one curved edge follows the finger over two stationary pages', (
     tester,
   ) async {
     await open(tester);
     expect(tester.widget<PageView>(pages).scrollDirection, Axis.vertical);
     if (kIsWeb) {
-      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.tap(find.byTooltip('Reader settings'));
       await settle(tester);
       await tester.tap(find.text('Liquid page turns'));
       await tester.tapAt(const Offset(40, 100));
@@ -129,7 +139,7 @@ void main() {
     await tester.fling(pages, const Offset(0, -460), 1400);
     await settle(tester);
     expect(find.text('Page 2 of 3'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.tap(find.byTooltip('Reader settings'));
     await settle(tester);
     expect(find.text('Swipe direction'), findsOneWidget);
     if (kIsWeb) await tester.tap(find.text('Liquid page turns'));
@@ -177,7 +187,7 @@ void main() {
     await open(tester);
     final liquid = find.byType(LiquidPageTransition);
     expect(liquid, kIsWeb ? findsNothing : findsWidgets);
-    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.tap(find.byTooltip('Reader settings'));
     await settle(tester);
     final toggle = find.text('Liquid page turns');
     if (kIsWeb) {

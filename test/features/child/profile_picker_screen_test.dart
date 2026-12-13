@@ -37,6 +37,10 @@ void main() {
     testWidgets(
       'selecting ${changeReader ? 'a different reader' : 'the current reader'} persists the choice and continues',
       (tester) async {
+        if (changeReader) {
+          await tester.binding.setSurfaceSize(const Size(320, 640));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+        }
         SharedPreferences.setMockInitialValues({
           'activeChildProfileId.parent': 'child-a',
         });
@@ -101,6 +105,10 @@ void main() {
           router.routerDelegate.currentConfiguration.uri.path,
           '/profiles/select',
         );
+        expect(find.text('Add another child'), findsOneWidget);
+        expect(find.text('Default'), findsOneWidget);
+        expect(find.text('Ages 7–9'), findsOneWidget);
+        expect(find.text('Ages 3–4'), findsOneWidget);
         final action = find.text(changeReader ? 'Reader B' : 'Reader A');
         await tester.ensureVisible(action);
         await tester.tap(action);

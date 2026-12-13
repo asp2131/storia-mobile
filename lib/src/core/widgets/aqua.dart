@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/loratone_entry_colors.dart';
 import '../theme/storia_spacing.dart';
 
@@ -190,10 +191,12 @@ class AquaButton extends StatelessWidget {
     required this.label,
     this.onPressed,
     this.secondary = false,
+    this.icon,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool secondary;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: ShapeDecoration(
@@ -215,7 +218,16 @@ class AquaButton extends StatelessWidget {
         textStyle: aquaText(size: 17, weight: FontWeight.bold),
       ),
       onPressed: onPressed,
-      child: Text(label, textAlign: TextAlign.center),
+      child: icon == null
+          ? Text(label, textAlign: TextAlign.center)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 19),
+                const SizedBox(width: StoriaSpacing.sm),
+                Flexible(child: Text(label, textAlign: TextAlign.center)),
+              ],
+            ),
     ),
   );
 }
