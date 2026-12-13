@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/loratone_library_colors.dart';
 import '../../core/theme/storia_spacing.dart';
+import '../../core/theme/loratone_entry_colors.dart';
+import '../../core/widgets/aqua.dart';
 import '../../core/widgets/parental_gate.dart';
 import '../../data/analytics_repository.dart';
 import '../../data/models.dart';
@@ -20,12 +23,8 @@ import '../offline/offline_save_chip.dart';
 import 'library_providers.dart';
 import '../../core/media/reader_media_source.dart';
 
-const _kLoraHead = 'assets/images/library/lora_head.png';
 const _kCloudReader = 'assets/images/library/cloud_reader.png';
 const _kDuo = 'assets/images/library/duo.png';
-
-/// Room under the floating tab bar so the last row is never covered.
-const double _kTabBarClearance = 110;
 
 enum _LibraryTab { library, shelf }
 
@@ -76,11 +75,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return Scaffold(
       backgroundColor: LoratoneLibraryColors.paper,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: SafeArea(
-              bottom: false,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            AquaPaper(
+              child: AquaTitle(
+                _tab == _LibraryTab.library ? 'Library' : 'My shelf',
+              ),
+            ),
+            Expanded(
               child: catalogAsync.when(
                 data: (catalog) => switch (_tab) {
                   _LibraryTab.library => _LibraryHome(
@@ -106,28 +110,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: AquaPaper(
+        child: SafeArea(
+          top: false,
+          child: _TabBar(
+            active: _tab,
+            onLibrary: () => setState(() => _tab = _LibraryTab.library),
+            onShelf: () => setState(() => _tab = _LibraryTab.shelf),
+            onParents: _openParents,
           ),
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 16,
-            child: SafeArea(
-              top: false,
-              child: _TabBar(
-                active: _tab,
-                onLibrary: () => setState(() => _tab = _LibraryTab.library),
-                onShelf: () => setState(() => _tab = _LibraryTab.shelf),
-                onParents: _openParents,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
-
-// ── Library tab ─────────────────────────────────────────────────────────
 
 class _LibraryHome extends ConsumerStatefulWidget {
   const _LibraryHome({
@@ -187,17 +186,25 @@ class _LibraryHomeState extends ConsumerState<_LibraryHome> {
               .toList();
     // getPublishedBooks returns the newest books first.
     final newest = books.take(8).toList();
+    final coverWidth = ((MediaQuery.sizeOf(context).width - 68) / 3).clamp(
+      85.0,
+      145.0,
+    );
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: _kTabBarClearance),
+      padding: const EdgeInsets.only(bottom: StoriaSpacing.xl),
       children: [
-        _Header(
-          childName: childName,
-          searching: _searching,
-          searchController: _searchController,
-          onSearchChanged: (value) => setState(() => _query = value),
-          onSearchToggle: _toggleSearch,
+        AquaPaper(
+          child: _Header(
+            childName: childName,
+            searching: _searching,
+            searchController: _searchController,
+            onSearchChanged: (value) => setState(() => _query = value),
+            onSearchToggle: _toggleSearch,
+          ),
         ),
+        const Divider(height: 1, color: LoratoneEntryColors.edge),
+        const SizedBox(height: 16),
         if (widget.offline) const _OfflineBanner(),
         if (books.isEmpty)
           const _LibraryMessage(
@@ -231,10 +238,10 @@ class _LibraryHomeState extends ConsumerState<_LibraryHome> {
                 for (final (i, book) in newest.indexed) ...[
                   if (i > 0) const SizedBox(width: 14),
                   SizedBox(
-                    width: 128,
+                    width: coverWidth,
                     child: _BookTile(
                       book: book,
-                      coverHeight: 170,
+                      coverHeight: coverWidth * 4 / 3,
                       onTap: () => widget.onOpenBook(book.id),
                     ),
                   ),
@@ -242,10 +249,10 @@ class _LibraryHomeState extends ConsumerState<_LibraryHome> {
               ],
             ),
           ),
-          // Its button opens the web; nothing to show without a network.
-          if (!widget.offline) const _ComicsBanner(),
+
           const _SectionTitle('All books'),
           _BookGrid(books: books, onOpenBook: widget.onOpenBook),
+          if (!widget.offline) const _ComicsBanner(),
           if (widget.offline)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
@@ -321,7 +328,7 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
       child: Row(
         children: [
-          const _LoraAvatar(),
+          const CoralHead(),
           const SizedBox(width: 10),
           Expanded(
             child: searching
@@ -374,7 +381,7 @@ class _Header extends StatelessWidget {
           const SizedBox(width: 10),
           _RoundButton(
             tooltip: searching ? 'Close search' : 'Search books',
-            icon: searching ? Icons.close_rounded : Icons.search_rounded,
+            icon: searching ? CupertinoIcons.xmark : CupertinoIcons.search,
             onPressed: onSearchToggle,
           ),
         ],
@@ -406,115 +413,124 @@ class _Hero extends StatelessWidget {
         ? ((checkpoint.pageIndex + 1) / book.pageCount).clamp(0.0, 1.0)
         : 0.0;
 
-    final card = Semantics(
-      button: true,
-      label:
-          '${isResume ? 'Keep listening' : 'Start listening'}: '
-          '${book.title}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: () => onOpenBook(book.id),
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: LoratoneLibraryColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: LoratoneLibraryColors.cardShadow,
-          ),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 180,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _CoverArt(
-                      book: book,
-                      tint: LoratoneLibraryColors.yellow,
-                      fallbackAsset: _kCloudReader,
-                    ),
-                    Positioned(
-                      top: 12,
-                      left: 12,
-                      child: _Pill(
-                        label: isResume ? 'Keep listening' : 'Start listening',
-                        leading: const _EqBars(),
-                      ),
-                    ),
-                  ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Stack(
+        children: [
+          Semantics(
+            button: true,
+            label:
+                "${isResume ? 'Keep listening' : 'Start listening'}: ${book.title}",
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () => onOpenBook(book.id),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      LoratoneEntryColors.blush,
+                      LoratoneEntryColors.butter,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: LoratoneEntryColors.line),
+                  boxShadow: LoratoneEntryColors.shadow,
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Row(
                   children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        width: 92,
+                        height: 124,
+                        child: _CoverArt(
+                          book: book,
+                          tint: LoratoneEntryColors.butter,
+                          fallbackAsset: _kCloudReader,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
+                            isResume ? 'Keep listening' : 'Start listening',
+                            style: libraryBody(size: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
                             book.title,
-                            style: libraryDisplay(size: 18),
-                            maxLines: 1,
+                            style: libraryDisplay(size: 20),
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 6),
                           Text(
                             isResume
-                                ? 'Page ${checkpoint.pageIndex + 1} of '
-                                      '${book.pageCount}'
+                                ? 'Page ${checkpoint.pageIndex + 1} of ${book.pageCount}'
                                 : 'Read aloud with music',
-                            style: libraryBody(
-                              size: 12,
-                              color: LoratoneLibraryColors.inkMuted,
-                            ),
+                            style: libraryBody(size: 12),
                           ),
                           if (isResume) ...[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             _ProgressBar(value: progress),
                           ],
+                          const SizedBox(height: 10),
+                          Container(
+                            decoration: const ShapeDecoration(
+                              shape: StadiumBorder(
+                                side: BorderSide(
+                                  color: LoratoneEntryColors.edge,
+                                ),
+                              ),
+                              gradient: LoratoneEntryColors.silver,
+                              shadows: LoratoneEntryColors.shadow,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 7,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  CupertinoIcons.play_fill,
+                                  size: 14,
+                                  color: LoratoneEntryColors.ink,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    isResume ? 'Resume' : 'Play',
+                                    style: libraryBody(
+                                      size: 13,
+                                      weight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 54,
-                      height: 54,
-                      decoration: const BoxDecoration(
-                        color: LoratoneLibraryColors.orange,
-                        shape: BoxShape.circle,
-                        boxShadow: LoratoneLibraryColors.cardShadow,
-                      ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
-                        size: 32,
-                        color: LoratoneLibraryColors.ink,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          card,
-          Positioned(top: 6, right: 6, child: OfflineSaveChip(book: book)),
+          Positioned(left: 12, top: 12, child: OfflineSaveChip(book: book)),
         ],
       ),
     );
   }
 }
 
-/// Comics aren't tagged in the catalog yet, so this teases the first one
-/// with the duo art, and a countdown once a launch date is set.
 class _ComicsBanner extends ConsumerStatefulWidget {
   const _ComicsBanner();
 
@@ -609,16 +625,18 @@ class _ComicsBannerState extends ConsumerState<_ComicsBanner> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Learn more',
-                          style: libraryDisplay(
-                            size: 16,
-                            weight: FontWeight.w800,
-                            color: LoratoneLibraryColors.yellow,
+                        Flexible(
+                          child: Text(
+                            'Learn more',
+                            style: libraryDisplay(
+                              size: 16,
+                              weight: FontWeight.w800,
+                              color: LoratoneLibraryColors.yellow,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                        const Icon(CupertinoIcons.arrow_right, size: 18),
                       ],
                     ),
                   ),
@@ -627,7 +645,12 @@ class _ComicsBannerState extends ConsumerState<_ComicsBanner> {
             ),
           ),
           ExcludeSemantics(
-            child: Image.asset(_kDuo, height: 170, fit: BoxFit.contain),
+            child: Image.asset(
+              _kDuo,
+              width: MediaQuery.sizeOf(context).width * .30,
+              height: 170,
+              fit: BoxFit.contain,
+            ),
           ),
         ],
       ),
@@ -670,7 +693,8 @@ class _Countdown extends StatelessWidget {
           '${units[0].$1} days, ${units[1].$1} hours, '
           '${units[2].$1} minutes to go',
       excludeSemantics: true,
-      child: Row(
+      child: Wrap(
+        runSpacing: 6,
         children: [
           for (final (value, unit) in units) ...[
             Container(
@@ -729,7 +753,7 @@ class _ShelfView extends ConsumerWidget {
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, _kTabBarClearance),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, StoriaSpacing.xl),
       children: [
         Text('My shelf', style: libraryDisplay(size: 30)),
         const SizedBox(height: 4),
@@ -834,7 +858,6 @@ class _BookGrid extends StatelessWidget {
   }
 }
 
-/// Two-column grid that lives inside a parent scroll view.
 class _Grid extends StatelessWidget {
   const _Grid({required this.children});
 
@@ -842,15 +865,19 @@ class _Grid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      mainAxisSpacing: 14,
-      crossAxisSpacing: 14,
-      childAspectRatio: 0.6,
-      children: children,
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final columns = (bounds.maxWidth / 100).floor().clamp(2, 7);
+        final tileWidth = (bounds.maxWidth - 14 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 14,
+          runSpacing: 16,
+          children: [
+            for (final tile in children)
+              SizedBox(width: tileWidth, child: tile),
+          ],
+        );
+      },
     );
   }
 }
@@ -867,7 +894,7 @@ class _BookTile extends StatelessWidget {
   final VoidCallback onTap;
   final String? subtitle;
 
-  /// Fixed height for horizontal rows; grids let the cover fill the cell.
+  /// Horizontal rows specify a height. Grids use the cover aspect ratio.
   final double? coverHeight;
 
   @override
@@ -875,16 +902,10 @@ class _BookTile extends StatelessWidget {
     final cover = Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(6),
         boxShadow: LoratoneLibraryColors.cardShadow,
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _CoverArt(book: book),
-          const Positioned(top: 7, left: 7, child: _Pill(label: '♪ Book')),
-        ],
-      ),
+      child: _CoverArt(book: book),
     );
 
     final tile = Semantics(
@@ -894,16 +915,21 @@ class _BookTile extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (coverHeight != null)
-              SizedBox(height: coverHeight, child: cover)
+              SizedBox(
+                width: double.infinity,
+                height: coverHeight,
+                child: cover,
+              )
             else
-              Expanded(child: cover),
+              AspectRatio(aspectRatio: 3 / 4, child: cover),
             const SizedBox(height: 8),
             Text(
               book.title,
-              style: libraryDisplay(size: 15, weight: FontWeight.w800),
+              textAlign: TextAlign.center,
+              style: libraryBody(size: 12, weight: FontWeight.w700),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -955,7 +981,7 @@ class _CoverArt extends StatelessWidget {
             child: Image.asset(asset, fit: BoxFit.cover, alignment: focus),
           )
         : Icon(
-            Icons.auto_stories_rounded,
+            CupertinoIcons.book,
             size: 44,
             color: LoratoneLibraryColors.ink.withValues(alpha: 0.25),
           );
@@ -981,39 +1007,16 @@ class _CoverArt extends StatelessWidget {
   }
 }
 
-class _LoraAvatar extends StatelessWidget {
-  const _LoraAvatar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        color: LoratoneLibraryColors.blue,
-        shape: BoxShape.circle,
-      ),
-      child: ExcludeSemantics(
-        child: Transform.scale(
-          scale: 1.5,
-          child: Image.asset(_kLoraHead, fit: BoxFit.cover),
-        ),
-      ),
-    );
-  }
-}
-
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.label,
-    this.leading,
+
     this.background = LoratoneLibraryColors.ink,
     this.foreground = Colors.white,
   });
 
   final String label;
-  final Widget? leading;
+
   final Color background;
   final Color foreground;
 
@@ -1025,75 +1028,13 @@ class _Pill extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(99),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 6)],
-          Text(
-            label,
-            style: libraryBody(
-              size: 11,
-              weight: FontWeight.w700,
-              color: foreground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Little animated equalizer: sound is the product, so it shows on the hero.
-class _EqBars extends StatefulWidget {
-  const _EqBars();
-
-  @override
-  State<_EqBars> createState() => _EqBarsState();
-}
-
-class _EqBarsState extends State<_EqBars> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (!WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < 4; i++)
-            Container(
-              width: 3,
-              height: 12 * (0.3 + 0.7 * ((_controller.value + i * 0.27) % 1)),
-              margin: const EdgeInsets.only(right: 2),
-              decoration: BoxDecoration(
-                color: LoratoneLibraryColors.yellow,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-        ],
+      child: Text(
+        label,
+        style: libraryBody(
+          size: 11,
+          weight: FontWeight.w700,
+          color: foreground,
+        ),
       ),
     );
   }
@@ -1112,7 +1053,7 @@ class _ProgressBar extends StatelessWidget {
         value: value,
         minHeight: 8,
         backgroundColor: LoratoneLibraryColors.track,
-        color: LoratoneLibraryColors.orange,
+        color: LoratoneEntryColors.mint,
       ),
     );
   }
@@ -1133,7 +1074,11 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        shape: BoxShape.circle,
+        gradient: LoratoneEntryColors.silver,
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+        border: Border.fromBorderSide(
+          BorderSide(color: LoratoneEntryColors.edge),
+        ),
         boxShadow: LoratoneLibraryColors.cardShadow,
       ),
       child: IconButton(
@@ -1141,7 +1086,7 @@ class _RoundButton extends StatelessWidget {
         onPressed: onPressed,
         icon: Icon(icon, color: LoratoneLibraryColors.ink),
         style: IconButton.styleFrom(
-          backgroundColor: LoratoneLibraryColors.surface,
+          backgroundColor: Colors.transparent,
           fixedSize: const Size(44, 44),
         ),
       ),
@@ -1221,32 +1166,33 @@ class _TabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 72 tall at normal text size (56 tabs + 8 padding); grows with the
-    // system font size instead of overflowing.
     return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: LoratoneLibraryColors.ink,
-        borderRadius: BorderRadius.circular(26),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: LoratoneEntryColors.edge)),
       ),
       child: Row(
         children: [
           _TabButton(
             label: 'Library',
-            icon: Icons.auto_stories_rounded,
+            icon: active == _LibraryTab.library
+                ? CupertinoIcons.book_fill
+                : CupertinoIcons.book,
             selected: active == _LibraryTab.library,
             onTap: onLibrary,
           ),
           _TabButton(
             label: 'My shelf',
-            icon: Icons.favorite_rounded,
+            icon: active == _LibraryTab.shelf
+                ? CupertinoIcons.bookmark_fill
+                : CupertinoIcons.bookmark,
             selected: active == _LibraryTab.shelf,
             onTap: onShelf,
           ),
           // Parents is never "selected": it leaves via the parental gate.
           _TabButton(
             label: 'Parents',
-            icon: Icons.lock_rounded,
+            icon: CupertinoIcons.person_2,
             selected: false,
             onTap: onParents,
           ),
@@ -1271,15 +1217,13 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected
-        ? LoratoneLibraryColors.ink
-        : LoratoneLibraryColors.paper;
+    final fg = selected ? LoratoneEntryColors.blue : LoratoneEntryColors.ink;
     return Expanded(
       child: Semantics(
         button: true,
         selected: selected,
         child: Material(
-          color: selected ? LoratoneLibraryColors.yellow : Colors.transparent,
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
@@ -1290,7 +1234,7 @@ class _TabButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 22, color: fg),
+                  Icon(icon, size: 28, color: fg),
                   const SizedBox(height: 3),
                   Text(
                     label,

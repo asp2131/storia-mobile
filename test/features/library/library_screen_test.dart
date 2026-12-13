@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -110,7 +111,7 @@ Future<List<String>> _pump(
       child: MaterialApp.router(routerConfig: router),
     ),
   );
-  // The hero equalizer loops forever, so pump frames instead of settling.
+
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
   return opened;
@@ -121,6 +122,13 @@ void main() {
     await _pump(tester);
 
     expect(find.text('Hi, Jo!'), findsOneWidget);
+    // An empty cover still occupies the full tile, including in the carousel.
+    final icons = find.byIcon(CupertinoIcons.book);
+    expect(icons, findsWidgets);
+    final cover = find
+        .ancestor(of: icons.first, matching: find.byType(ColoredBox))
+        .first;
+    expect(tester.getSize(cover).width, greaterThan(90));
     expect(find.text('Start listening'), findsOneWidget);
     expect(find.bySemanticsLabel('Start listening: Newest Nap'), findsOne);
     expect(find.text('New books'), findsOneWidget);
@@ -293,9 +301,7 @@ void main() {
     );
   });
 
-  testWidgets('covers hide the save chip without file storage', (
-    tester,
-  ) async {
+  testWidgets('covers hide the save chip without file storage', (tester) async {
     await _pump(tester);
 
     expect(find.bySemanticsLabel('Save Newest Nap for offline'), findsNothing);

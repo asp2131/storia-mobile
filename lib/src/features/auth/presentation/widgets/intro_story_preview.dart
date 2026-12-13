@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +8,7 @@ import '../../../../audio/audio_engine.dart';
 import '../../../../audio/just_audio_player.dart';
 import '../../../../audio/page_audio.dart';
 import '../../../../core/theme/loratone_entry_colors.dart';
-import '../../../../core/theme/storia_spacing.dart';
+import '../../../../core/widgets/aqua.dart';
 import '../../../../data/models.dart';
 import '../../../../data/providers.dart';
 import '../../../reader/overlay/text_overlay_utils.dart';
@@ -15,7 +16,12 @@ import 'intro_preview_illustration.dart';
 import 'story_entry_widgets.dart';
 
 class IntroStoryPreview extends ConsumerStatefulWidget {
-  const IntroStoryPreview({super.key, required this.bookId});
+  const IntroStoryPreview({
+    super.key,
+    required this.bookId,
+    required this.collage,
+  });
+  final Widget collage;
 
   final String bookId;
 
@@ -108,11 +114,11 @@ class IntroStoryPreviewState extends ConsumerState<IntroStoryPreview>
   @override
   Widget build(BuildContext context) {
     final bookAsync = ref.watch(currentBookProvider(widget.bookId));
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: ColoredBox(
-        color: LoratoneEntryColors.sky,
-        child: bookAsync.when(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!_loaded || _failed || !bookAsync.hasValue) widget.collage,
+        bookAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => _unavailable(),
           data: (book) {
@@ -130,126 +136,109 @@ class IntroStoryPreviewState extends ConsumerState<IntroStoryPreview>
               timestamps,
               _snapshot.narrationPosition,
             );
-            return Stack(
-              fit: StackFit.expand,
+            final playing = _snapshot.isNarrationPlaying;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                IntroPreviewIllustration(imageUrl: page.imageUrl!),
-                Positioned(
-                  top: StoriaSpacing.lg,
-                  left: StoriaSpacing.lg,
-                  right: StoriaSpacing.lg,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: LoratoneEntryColors.surface,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: StoriaSpacing.md,
-                          vertical: StoriaSpacing.sm,
-                        ),
-                        child: Text(
-                          _failed
-                              ? 'Could not play. Tap to retry.'
-                              : 'Tap play to hear it',
-                          style: storyEntryText(
-                            size: 13,
-                            weight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: StoriaSpacing.lg,
-                  left: StoriaSpacing.lg,
-                  right: StoriaSpacing.lg,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: LoratoneEntryColors.surface,
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(StoriaSpacing.lg),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                if (_loaded && !_failed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: AquaWindow(
+                      title: book.title,
+                      onClose: stop,
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          SizedBox(
+                            height: 145,
+                            width: double.infinity,
+                            child: IntroPreviewIllustration(
+                              imageUrl: page.imageUrl!,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text.rich(
+                            TextSpan(
                               children: [
-                                Text(
-                                  book.title,
-                                  style: storyEntryText(
-                                    size: 13,
-                                    weight: FontWeight.w800,
-                                    color: LoratoneEntryColors.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: StoriaSpacing.xs),
-                                Text.rich(
+                                for (var i = 0; i < timestamps.length; i++)
                                   TextSpan(
-                                    children: [
-                                      for (
-                                        var i = 0;
-                                        i < timestamps.length;
-                                        i++
-                                      )
-                                        TextSpan(
-                                          text: '${timestamps[i].word} ',
-                                          style: _loaded && i == activeWord
-                                              ? const TextStyle(
-                                                  color:
-                                                      LoratoneEntryColors.blue,
-                                                  backgroundColor:
-                                                      LoratoneEntryColors.sky,
-                                                )
-                                              : null,
-                                        ),
-                                    ],
+                                    text: '${timestamps[i].word} ',
+                                    style: i == activeWord
+                                        ? const TextStyle(
+                                            backgroundColor:
+                                                LoratoneEntryColors.butter,
+                                            color:
+                                                LoratoneEntryColors.bluePressed,
+                                          )
+                                        : null,
                                   ),
-                                  style: storyEntryText(
-                                    size: 18,
-                                    weight: FontWeight.w800,
-                                    height: 1.25,
-                                  ),
-                                ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: StoriaSpacing.md),
-                          IconButton.filled(
-                            tooltip: _snapshot.isNarrationPlaying
-                                ? 'Pause story preview'
-                                : 'Play story preview',
-                            onPressed: _busy
-                                ? null
-                                : () => unawaited(_toggle(page)),
-                            style: IconButton.styleFrom(
-                              backgroundColor: LoratoneEntryColors.ink,
-                              foregroundColor: LoratoneEntryColors.surface,
-                              minimumSize: const Size(52, 52),
-                            ),
-                            icon: _busy
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(
-                                    _snapshot.isNarrationPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 28,
-                                  ),
+                            style: aquaText(size: 18, weight: FontWeight.bold),
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: LoratoneEntryColors.edge),
+                    ),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white,
+                        LoratoneEntryColors.butter,
+                        Colors.white,
+                      ],
+                    ),
+                    shadows: LoratoneEntryColors.shadow,
+                  ),
+                  child: TextButton(
+                    onPressed: _busy ? null : () => _toggle(page),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: LoratoneEntryColors.coral,
+                          foregroundColor: Colors.white,
+                          child: _busy
+                              ? const CircularProgressIndicator()
+                              : Icon(
+                                  playing
+                                      ? CupertinoIcons.pause_fill
+                                      : CupertinoIcons.play_fill,
+                                  size: 17,
+                                ),
+                        ),
+                        const SizedBox(width: 10),
+                        for (final h in [5, 12, 20, 12, 6, 13, 18, 9, 14, 6])
+                          Container(
+                            width: 3,
+                            height: h.toDouble(),
+                            margin: const EdgeInsets.only(right: 2),
+                            decoration: BoxDecoration(
+                              color: LoratoneEntryColors.coral,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _failed
+                                ? 'Could not play. Tap to retry.'
+                                : playing
+                                ? 'Pause story preview'
+                                : 'Tap play to hear it',
+                            style: aquaText(size: 14, weight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -257,7 +246,7 @@ class IntroStoryPreviewState extends ConsumerState<IntroStoryPreview>
             );
           },
         ),
-      ),
+      ],
     );
   }
 

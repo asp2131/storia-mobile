@@ -1,61 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/loratone_entry_colors.dart';
 import '../../../../core/theme/storia_spacing.dart';
+import '../../../../core/widgets/aqua.dart';
 import '../../../../routing/journey/journey_actions.dart';
 
 TextStyle storyEntryText({
   double size = 16,
-  FontWeight weight = FontWeight.w600,
+  FontWeight weight = FontWeight.w400,
   Color color = LoratoneEntryColors.ink,
   double height = 1.35,
-}) => GoogleFonts.nunito(
-  fontSize: size,
-  fontWeight: weight,
-  color: color,
-  height: height,
-);
+}) => aquaText(size: size, weight: weight, color: color, height: height);
 
-class StoryEntryButton extends StatelessWidget {
-  const StoryEntryButton({super.key, required this.label, this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: FilledButton(
-      onPressed: onPressed,
-      style:
-          FilledButton.styleFrom(
-            backgroundColor: LoratoneEntryColors.blue,
-            foregroundColor: LoratoneEntryColors.surface,
-            disabledBackgroundColor: LoratoneEntryColors.line,
-            disabledForegroundColor: LoratoneEntryColors.inkMuted,
-            minimumSize: const Size(0, 56),
-            padding: const EdgeInsets.symmetric(
-              horizontal: StoriaSpacing.xl,
-              vertical: StoriaSpacing.lg,
-            ),
-            shape: const StadiumBorder(),
-            textStyle: storyEntryText(size: 20, weight: FontWeight.w800),
-          ).copyWith(
-            backgroundColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.disabled)) {
-                return LoratoneEntryColors.line;
-              }
-              return states.contains(WidgetState.pressed)
-                  ? LoratoneEntryColors.bluePressed
-                  : LoratoneEntryColors.blue;
-            }),
-          ),
-      child: Text(label, textAlign: TextAlign.center),
-    ),
-  );
-}
+typedef StoryEntryButton = AquaButton;
 
 class StoryEntryTextField extends StatelessWidget {
   const StoryEntryTextField({
@@ -84,7 +42,7 @@ class StoryEntryTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(9),
       borderSide: BorderSide(color: color, width: width),
     );
 
@@ -112,9 +70,9 @@ class StoryEntryTextField extends StatelessWidget {
           fillColor: LoratoneEntryColors.surface,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: StoriaSpacing.xl,
-            vertical: StoriaSpacing.lg + 2,
+            vertical: StoriaSpacing.md,
           ),
-          enabledBorder: border(LoratoneEntryColors.line, 1.5),
+          enabledBorder: border(LoratoneEntryColors.edge, 1),
           focusedBorder: border(LoratoneEntryColors.blue, 2),
         ),
       ),

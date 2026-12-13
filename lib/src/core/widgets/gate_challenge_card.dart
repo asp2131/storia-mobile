@@ -1,32 +1,16 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/storia_colors.dart';
+import '../theme/loratone_entry_colors.dart';
+import 'aqua.dart';
 import 'gate_controller.dart';
 import 'gate_state.dart';
-import 'sketch_button.dart';
-import 'sketch_card.dart';
 
 String _formatCountdown(int totalSeconds) {
   final m = totalSeconds ~/ 60;
   final s = totalSeconds % 60;
   return '$m:${s.toString().padLeft(2, '0')}';
-}
-
-Widget _defaultLockIcon() {
-  return Container(
-    width: 48,
-    height: 48,
-    decoration: const BoxDecoration(
-      color: StoriaColors.paper,
-      shape: BoxShape.circle,
-    ),
-    child: const Icon(
-      Icons.lock_clock_rounded,
-      color: StoriaColors.ink,
-      size: 28,
-    ),
-  );
 }
 
 class GateChallengeCard extends StatefulWidget {
@@ -70,13 +54,31 @@ class _GateChallengeCardState extends State<GateChallengeCard> {
       listenable: widget.controller,
       builder: (context, _) {
         final state = widget.controller.value;
-        return SketchCard(
-          color: StoriaColors.ink,
-          borderColor: StoriaColors.inkDeep,
-          padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
+        return AquaWindow(
+          title: 'Parent check',
+          onClose: widget.showCancel ? widget.onCancel : null,
           child: switch (state) {
             GateChallenging() => _buildChallenge(context, state),
-            GateLocked() => _buildLockout(context, state),
+            GateLocked() => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AquaEmblem(CupertinoIcons.lock_fill, mint: true),
+                Text(
+                  'Please wait',
+                  style: aquaText(size: 28, weight: FontWeight.bold),
+                ),
+                Text('Please try again in', style: aquaText()),
+                Text(
+                  _formatCountdown(state.lockoutSecondsLeft),
+                  style: aquaText(size: 24, weight: FontWeight.bold),
+                ),
+                if (widget.showCancel)
+                  TextButton(
+                    onPressed: widget.onCancel,
+                    child: const Text('Cancel'),
+                  ),
+              ],
+            ),
             GatePassed() || GateCancelled() => const SizedBox.shrink(),
           },
         );
@@ -85,46 +87,28 @@ class _GateChallengeCardState extends State<GateChallengeCard> {
   }
 
   Widget _buildChallenge(BuildContext context, GateChallenging state) {
-    final textTheme = Theme.of(context).textTheme;
-    final timerColor = state.solveSecondsLeft <= 10
-        ? StoriaColors.gateTimerWarning
-        : StoriaColors.paper.withValues(alpha: 0.7);
-
+    final color = state.solveSecondsLeft <= 10
+        ? LoratoneEntryColors.coral
+        : LoratoneEntryColors.deepMint;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         widget.header,
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         Text(
           widget.title,
+          style: aquaText(size: 28, weight: FontWeight.bold),
           textAlign: TextAlign.center,
-          style: textTheme.headlineMedium?.copyWith(color: StoriaColors.paper),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Text(
-          _formatCountdown(state.solveSecondsLeft),
+          state.question,
+          style: aquaText(height: 1.45, color: LoratoneEntryColors.inkMuted),
           textAlign: TextAlign.center,
-          style: textTheme.titleMedium?.copyWith(
-            color: timerColor,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
         ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            state.question,
-            textAlign: TextAlign.center,
-            style: textTheme.titleLarge?.copyWith(
-              color: StoriaColors.paper.withValues(alpha: 0.95),
-              fontWeight: FontWeight.w700,
-              height: 1.35,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         SizedBox(
-          width: 140,
+          width: 116,
           child: TextField(
             controller: _inputController,
             focusNode: _focusNode,
@@ -132,21 +116,24 @@ class _GateChallengeCardState extends State<GateChallengeCard> {
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             textAlign: TextAlign.center,
-            style: textTheme.headlineSmall?.copyWith(color: StoriaColors.ink),
+            style: aquaText(
+              size: 20,
+              weight: FontWeight.bold,
+            ).copyWith(letterSpacing: 4),
             decoration: InputDecoration(
               filled: true,
               fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
               hintText: '???',
-              hintStyle: textTheme.headlineSmall?.copyWith(
-                color: StoriaColors.ink.withValues(alpha: 0.3),
+              contentPadding: const EdgeInsets.all(10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9),
+                borderSide: const BorderSide(
+                  color: LoratoneEntryColors.deepMint,
+                  width: 2,
+                ),
               ),
             ),
             inputFormatters: [
@@ -154,98 +141,65 @@ class _GateChallengeCardState extends State<GateChallengeCard> {
               LengthLimitingTextInputFormatter(3),
             ],
             onChanged: (_) {
-              if (state.error != null) {
-                widget.controller.clearError();
-              }
+              if (state.error != null) widget.controller.clearError();
             },
             onSubmitted: (_) => _submit(),
           ),
         ),
-        if (state.error != null) ...[
-          const SizedBox(height: 14),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(CupertinoIcons.timer, color: color, size: 18),
+            const SizedBox(width: 6),
+            Flexible(
+              child: SizedBox(
+                width: 94,
+                child: LinearProgressIndicator(
+                  value:
+                      state.solveSecondsLeft / widget.controller.solveSeconds,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(6),
+                  backgroundColor: LoratoneEntryColors.line,
+                  color: color,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _formatCountdown(state.solveSecondsLeft),
+              style: aquaText(size: 14, color: color),
+            ),
+          ],
+        ),
+        if (state.error != null)
           Text(
             state.error!,
             textAlign: TextAlign.center,
-            style: textTheme.bodyMedium?.copyWith(
-              color: StoriaColors.gateError,
-            ),
+            style: aquaText(size: 14, color: LoratoneEntryColors.coral),
           ),
-        ],
-        const SizedBox(height: 22),
-        if (widget.showCancel)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: widget.onCancel,
-                child: Text(
-                  'Cancel',
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: StoriaColors.paper.withValues(alpha: 0.8),
-                  ),
+        const SizedBox(height: 20),
+        OverflowBar(
+          alignment: MainAxisAlignment.center,
+          spacing: 10,
+          overflowSpacing: 8,
+          overflowAlignment: OverflowBarAlignment.center,
+          children: [
+            if (widget.showCancel)
+              SizedBox(
+                width: 114,
+                child: AquaButton(
+                  label: 'Cancel',
+                  secondary: true,
+                  onPressed: widget.onCancel,
                 ),
               ),
-              const SizedBox(width: 16),
-              SketchButton(
-                label: 'Continue',
-                expand: false,
-                onPressed: _submit,
-              ),
-            ],
-          )
-        else
-          SketchButton(
-            label: 'Continue',
-            expand: false,
-            onPressed: _submit,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildLockout(BuildContext context, GateLocked state) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _defaultLockIcon(),
-        const SizedBox(height: 18),
-        Text(
-          'Please wait',
-          textAlign: TextAlign.center,
-          style: textTheme.headlineMedium?.copyWith(color: StoriaColors.paper),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Please try again in',
-          textAlign: TextAlign.center,
-          style: textTheme.bodyLarge?.copyWith(
-            color: StoriaColors.paper.withValues(alpha: 0.88),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          _formatCountdown(state.lockoutSecondsLeft),
-          textAlign: TextAlign.center,
-          style: textTheme.displaySmall?.copyWith(
-            color: StoriaColors.paper,
-            fontWeight: FontWeight.w900,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        if (widget.showCancel) ...[
-          const SizedBox(height: 22),
-          TextButton(
-            onPressed: widget.onCancel,
-            child: Text(
-              'Cancel',
-              style: textTheme.bodyLarge?.copyWith(
-                color: StoriaColors.paper.withValues(alpha: 0.8),
-              ),
+            SizedBox(
+              width: 132,
+              child: AquaButton(label: 'Continue', onPressed: _submit),
             ),
-          ),
-        ],
+          ],
+        ),
       ],
     );
   }

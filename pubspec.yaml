@@ -109,16 +109,24 @@ flutter:
     - assets/svgs/
     - assets/images/
     - assets/images/library/
+    - assets/images/intro/
+    - assets/fonts/Inter-OFL.txt
     - assets/tiles/
     - assets/aac/
     - assets/aac/soundfonts/
     - assets/audio/sfx/
     - assets/lottie/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
   shaders:
     - shaders/page_loading.frag
 
 flutter_launcher_icons:
-  android: true
+  android: launcher_icon
   ios: true
   image_path: assets/icon/icon.png
   remove_alpha_ios: true

@@ -1,6 +1,9 @@
+import 'dart:ui' show ImageFilter;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
-import '../theme/storia_colors.dart';
+import '../theme/loratone_entry_colors.dart';
+import 'aqua.dart';
 import 'gate_challenge_card.dart';
 import 'gate_controller.dart';
 import 'gate_state.dart';
@@ -18,16 +21,17 @@ class ParentalGate {
 
   static Future<bool> verify(BuildContext context) async {
     final controller = GateController();
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _GateSheet(controller: controller),
-    );
-    controller.dispose();
-    return result ?? false;
+    try {
+      return await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            barrierColor: LoratoneEntryColors.ink.withValues(alpha: .52),
+            builder: (_) => _GateSheet(controller: controller),
+          ) ??
+          false;
+    } finally {
+      controller.dispose();
+    }
   }
 }
 
@@ -64,34 +68,23 @@ class _GateSheetState extends State<_GateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-      child: GateChallengeCard(
-        controller: widget.controller,
-        header: _GateHeaderIcon(),
-        title: 'Grown-ups only',
-        showCancel: true,
-        onCancel: () => widget.controller.cancel(),
-      ),
-    );
-  }
-}
-
-class _GateHeaderIcon extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: const BoxDecoration(
-        color: StoriaColors.paper,
-        shape: BoxShape.circle,
-      ),
-      child: const Icon(
-        Icons.family_restroom_rounded,
-        color: StoriaColors.ink,
-        size: 28,
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: SingleChildScrollView(
+          child: GateChallengeCard(
+            controller: widget.controller,
+            header: const AquaEmblem(
+              CupertinoIcons.lock_shield_fill,
+              mint: true,
+            ),
+            title: 'Grown-ups only',
+            onCancel: widget.controller.cancel,
+          ),
+        ),
       ),
     );
   }

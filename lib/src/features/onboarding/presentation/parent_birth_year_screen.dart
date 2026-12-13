@@ -80,11 +80,13 @@ class _ParentBirthYearScreenState extends ConsumerState<ParentBirthYearScreen> {
                       constraints: const BoxConstraints(maxWidth: 420),
                       child: _gatePassed
                           ? _buildBirthYearStep(textTheme)
-                          : GateChallengeCard(
-                              controller: _gate,
-                              header: const _ParentsOnlyArt(),
-                              title: 'Parents only',
-                              showCancel: false,
+                          : SingleChildScrollView(
+                              child: GateChallengeCard(
+                                controller: _gate,
+                                header: const _ParentsOnlyArt(),
+                                title: 'Parents only',
+                                showCancel: false,
+                              ),
                             ),
                     ),
                   ),

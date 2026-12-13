@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/loratone_entry_colors.dart';
 import '../../../core/theme/storia_spacing.dart';
 import '../../../core/widgets/parental_gate.dart';
+import '../../../core/widgets/aqua.dart';
 import '../../../routing/journey/journey_actions.dart';
 import '../../onboarding/data/app_review_flow_providers.dart';
 import '../../onboarding/data/entry_flow_provider.dart';
@@ -59,63 +61,39 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     // authStateNotifierProvider is in the router's refreshListenable, so
     // JourneyPolicy moves the user off this screen the moment auth flips.
     return Scaffold(
-      backgroundColor: LoratoneEntryColors.paper,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    StoriaSpacing.md,
-                    StoriaSpacing.md,
-                    StoriaSpacing.xl,
-                    0,
-                  ),
-                  child: TextButton.icon(
-                    onPressed: _isBusy
-                        ? null
-                        : _hasSentCode
-                        ? () => setState(() {
-                            _hasSentCode = false;
-                            _errorMessage = null;
-                          })
-                        : () => backOutOfJourneyStep(context),
-                    style: TextButton.styleFrom(
-                      foregroundColor: LoratoneEntryColors.blue,
-                      minimumSize: const Size(44, 48),
-                      textStyle: storyEntryText(
-                        size: 17,
-                        weight: FontWeight.w800,
-                      ),
-                    ),
-                    icon: const Icon(Icons.chevron_left_rounded, size: 24),
-                    label: const Text('Back'),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: LoratoneEntryColors.backdrop),
+        child: SizedBox.expand(
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(StoriaSpacing.lg),
+                child: AquaWindow(
+                  title: 'Loratone ID',
+                  onClose: _isBusy
+                      ? null
+                      : () {
+                          if (_hasSentCode) {
+                            setState(() {
+                              _hasSentCode = false;
+                              _errorMessage = null;
+                            });
+                          } else {
+                            backOutOfJourneyStep(context);
+                          }
+                        },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AquaEmblem(CupertinoIcons.envelope_fill),
+                      const SizedBox(height: StoriaSpacing.md),
+                      if (_hasSentCode) _codeStep() else _emailStep(),
+                      const SizedBox(height: StoriaSpacing.lg),
+                      _termsFooter(),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      StoriaSpacing.xl,
-                      StoriaSpacing.xl,
-                      StoriaSpacing.xl,
-                      StoriaSpacing.xl,
-                    ),
-                    child: _hasSentCode ? _codeStep() : _emailStep(),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    StoriaSpacing.xl,
-                    0,
-                    StoriaSpacing.xl,
-                    StoriaSpacing.lg,
-                  ),
-                  child: _termsFooter(),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -136,6 +114,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         isSocialSubmitting: _isSocialSubmitting,
         onProviderSelected: _startOAuth,
       ),
+      Text('Email address', style: aquaText(size: 13, weight: FontWeight.bold)),
+      const SizedBox(height: 6),
       StoryEntryTextField(
         controller: _emailController,
         hintText: 'you@email.com',
@@ -215,7 +195,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       TextSpan(
         style: storyEntryText(size: 13, color: LoratoneEntryColors.inkMuted),
         children: [
-          const TextSpan(text: 'By continuing you agree to our '),
+          const TextSpan(text: 'By continuing you agree to our\n'),
           TextSpan(
             text: 'Terms',
             style: linkStyle,
@@ -377,16 +357,17 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
         title,
-        style: storyEntryText(size: 30, weight: FontWeight.w900, height: 1.1),
+        textAlign: TextAlign.center,
+        style: storyEntryText(size: 28, weight: FontWeight.w900, height: 1.1),
       ),
       const SizedBox(height: StoriaSpacing.sm),
       Text(
         subtitle,
-        style: storyEntryText(size: 17, color: LoratoneEntryColors.inkMuted),
+        textAlign: TextAlign.center,
+        style: storyEntryText(size: 15, color: LoratoneEntryColors.inkMuted),
       ),
     ],
   );

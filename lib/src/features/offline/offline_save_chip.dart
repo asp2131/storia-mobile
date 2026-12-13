@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,7 +35,10 @@ class OfflineSaveChip extends ConsumerWidget {
       OfflineState.none => (
         'Save ${book.title} for offline',
         save,
-        const Icon(Icons.download_rounded, color: LoratoneLibraryColors.ink),
+        const Icon(
+          CupertinoIcons.arrow_down_circle,
+          color: LoratoneLibraryColors.ink,
+        ),
       ),
       OfflineState.saving => (
         'Saving ${book.title}, $percent percent',
@@ -50,12 +54,15 @@ class OfflineSaveChip extends ConsumerWidget {
       OfflineState.saved => (
         '${book.title} is saved for offline',
         null,
-        const Icon(Icons.check_rounded, color: LoratoneLibraryColors.surface),
+        const Icon(
+          CupertinoIcons.check_mark,
+          color: LoratoneLibraryColors.surface,
+        ),
       ),
       OfflineState.failed => (
         'Saving ${book.title} stopped. Tap to try again.',
         save,
-        const Icon(Icons.refresh_rounded, color: LoratoneLibraryColors.ink),
+        const Icon(CupertinoIcons.refresh, color: LoratoneLibraryColors.ink),
       ),
     };
 
