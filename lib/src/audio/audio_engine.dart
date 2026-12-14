@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 
 import '../data/models.dart';
 import 'page_audio.dart';
@@ -48,6 +49,7 @@ class AudioEngine implements PageAudio, PronunciationPlayer {
 
   StreamSubscription<Duration>? _narrationPositionSub;
   StreamSubscription<bool>? _narrationPlayingSub;
+  StreamSubscription<RawPlayerState>? _narrationStateSub;
   StreamSubscription<bool>? _soundscapePlayingSub;
 
   AudioSnapshot _currentSnapshot = const AudioSnapshot();
@@ -65,6 +67,14 @@ class AudioEngine implements PageAudio, PronunciationPlayer {
 
     _narrationPositionSub = _narration.positionStream.listen((pos) {
       _currentSnapshot = _currentSnapshot.copyWith(narrationPosition: pos);
+      _emitSnapshot();
+    });
+    _narrationStateSub = _narration.stateStream.listen((state) {
+      final completed = state == RawPlayerState.completed;
+      if (completed == _currentSnapshot.narrationCompleted) return;
+      _currentSnapshot = _currentSnapshot.copyWith(
+        narrationCompleted: completed,
+      );
       _emitSnapshot();
     });
     _narrationPlayingSub = _narration.playingStream.listen((playing) {
@@ -88,25 +98,57 @@ class AudioEngine implements PageAudio, PronunciationPlayer {
   }
 
   @override
-  Future<void> loadPage(PageData page) async {
+  Future<void> loadPage(PageData page, {Future<bool>? readyToPlay}) async {
     final requestId = ++_pageAudioRequestId;
     await _ensureInitialized();
     if (requestId != _pageAudioRequestId) return;
     final autoplay = _autoplayPages || _userStartedAudio;
 
-    await _narration.stop();
-    if (requestId != _pageAudioRequestId) return;
-
-    final tracksToPlay = <RawPlayer>[];
-    final narrationUrl = page.narrationUrl;
-    final hasNarration = narrationUrl != null && narrationUrl.isNotEmpty;
-    _narrationActive = hasNarration;
-    if (hasNarration) {
-      await _narration.setSource(narrationUrl);
+    // Begin both downloads while the reader decodes the picture. Music can
+    // join late, but should never delay the first spoken word.
+    final music = _prepareSoundscape(page, requestId, autoplay).catchError((
+      Object error,
+    ) {
       if (requestId != _pageAudioRequestId) return;
-      if (autoplay) tracksToPlay.add(_narration);
+      _soundscapeActive = false;
+      debugPrint('Soundscape unavailable: ${error.runtimeType}');
+    });
+    try {
+      await _prepareNarration(page, requestId);
+    } catch (error) {
+      if (requestId != _pageAudioRequestId) return;
+      _narrationActive = false;
+      debugPrint('Narration unavailable: ${error.runtimeType}');
+    }
+    if (readyToPlay != null && !await readyToPlay) return;
+    if (requestId != _pageAudioRequestId) return;
+    if (autoplay && _narrationActive && !_narration.isPlaying) {
+      _playPageTrack(_narration);
     }
 
+    await music;
+    if (requestId != _pageAudioRequestId || !autoplay) return;
+    if (_soundscapeActive && !_soundscape.isPlaying) {
+      _playPageTrack(_soundscape);
+    }
+  }
+
+  Future<void> _prepareNarration(PageData page, int requestId) async {
+    await _narration.stop();
+    if (requestId != _pageAudioRequestId) return;
+    final narrationUrl = page.narrationUrl;
+    final hasNarration = narrationUrl != null && narrationUrl.isNotEmpty;
+    _narrationActive = false;
+    if (!hasNarration) return;
+    await _narration.setSource(narrationUrl);
+    if (requestId == _pageAudioRequestId) _narrationActive = true;
+  }
+
+  Future<void> _prepareSoundscape(
+    PageData page,
+    int requestId,
+    bool autoplay,
+  ) async {
     final soundscapeUrl = page.soundscapeUrl;
     final hasSoundscape = soundscapeUrl != null && soundscapeUrl.isNotEmpty;
     final isSameSoundscape =
@@ -116,28 +158,21 @@ class AudioEngine implements PageAudio, PronunciationPlayer {
       _soundscapeActive = true;
       if (!autoplay && _soundscape.isPlaying) {
         await _soundscape.pause();
-      } else if (autoplay && !_soundscape.isPlaying) {
-        tracksToPlay.add(_soundscape);
       }
     } else {
+      _currentSoundscapeUrl = null;
+      _soundscapeActive = false;
       await _soundscape.stop();
       if (requestId != _pageAudioRequestId) return;
 
       if (hasSoundscape) {
         await _soundscape.setVolume(_soundscapeTargetVolume);
+        if (requestId != _pageAudioRequestId) return;
         await _soundscape.setSource(soundscapeUrl);
+        if (requestId != _pageAudioRequestId) return;
         _currentSoundscapeUrl = soundscapeUrl;
         _soundscapeActive = true;
-        if (requestId != _pageAudioRequestId) return;
-        if (autoplay) tracksToPlay.add(_soundscape);
-      } else {
-        _currentSoundscapeUrl = null;
-        _soundscapeActive = false;
       }
-    }
-
-    for (final track in tracksToPlay) {
-      _playPageTrack(track);
     }
   }
 
@@ -283,6 +318,7 @@ class AudioEngine implements PageAudio, PronunciationPlayer {
 
   Future<void> dispose() async {
     await _narrationPositionSub?.cancel();
+    await _narrationStateSub?.cancel();
     await _narrationPlayingSub?.cancel();
     await _soundscapePlayingSub?.cancel();
     await _pronunciationPlayingController.close();

@@ -5,22 +5,26 @@ import '../data/models.dart';
 class AudioSnapshot {
   const AudioSnapshot({
     this.isNarrationPlaying = false,
+    this.narrationCompleted = false,
     this.isSoundscapePlaying = false,
     this.narrationPosition = Duration.zero,
   });
 
   final bool isNarrationPlaying;
+  final bool narrationCompleted;
   final bool isSoundscapePlaying;
   final Duration narrationPosition;
 
   static const Object _sentinel = Object();
 
   AudioSnapshot copyWith({
+    bool? narrationCompleted,
     Object? isNarrationPlaying = _sentinel,
     Object? isSoundscapePlaying = _sentinel,
     Object? narrationPosition = _sentinel,
   }) {
     return AudioSnapshot(
+      narrationCompleted: narrationCompleted ?? this.narrationCompleted,
       isNarrationPlaying: identical(isNarrationPlaying, _sentinel)
           ? this.isNarrationPlaying
           : isNarrationPlaying as bool,
@@ -35,7 +39,9 @@ class AudioSnapshot {
 }
 
 abstract interface class PageAudio {
-  Future<void> loadPage(PageData page);
+  /// Buffer immediately. Autoplay only after [readyToPlay] resolves true.
+  /// A false result means the reader left the page while it was loading.
+  Future<void> loadPage(PageData page, {Future<bool>? readyToPlay});
   Future<void> toggleNarration();
   Future<void> toggleSoundscape();
   Future<void> setNarrationVolume(double volume);

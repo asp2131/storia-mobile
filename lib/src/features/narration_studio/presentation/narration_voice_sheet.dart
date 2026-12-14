@@ -259,10 +259,13 @@ class NarrationVoiceChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedId = ref.watch(narrationTrackSelectionProvider(bookId));
-    final tracks =
-        ref.watch(bookNarrationTracksProvider(bookId)).value ??
-        const <NarrationTrack>[];
-    final track = resolveSelectedTrack(tracks, selectedId);
+    final track = selectedId == null
+        ? null
+        : resolveSelectedTrack(
+            ref.watch(bookNarrationTracksProvider(bookId)).value ??
+                const <NarrationTrack>[],
+            selectedId,
+          );
 
     final name = track == null ? 'Default Voice' : "${track.label}'s voice";
     final sub = track == null ? 'BUILT-IN NARRATOR' : 'RECORDED FOR THIS BOOK';

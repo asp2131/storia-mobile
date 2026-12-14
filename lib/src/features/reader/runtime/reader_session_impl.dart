@@ -32,6 +32,7 @@ class ReaderSessionImpl implements ReaderSession {
       _emit(
         _state.copyWith(
           isNarrationPlaying: snapshot.isNarrationPlaying,
+          narrationCompleted: snapshot.narrationCompleted,
           isSoundscapePlaying: snapshot.isSoundscapePlaying,
           narrationPosition: snapshot.narrationPosition,
         ),
@@ -190,15 +191,15 @@ class ReaderSessionImpl implements ReaderSession {
 
     _wordToIndices = buildWordToIndices(pages[initialIndex]);
 
+    await _loadPageAudio(pages[initialIndex]);
+  }
+
+  Future<void> _loadPageAudio(PageData page) {
     final requestId = ++_pageRequestId;
-    await _imageReadyProbe(pages[initialIndex].imageUrl);
-    if (requestId != _pageRequestId) {
-      return;
-    }
-    await _pageAudio.loadPage(pages[initialIndex]);
-    if (requestId != _pageRequestId) {
-      return;
-    }
+    final ready = _imageReadyProbe(page.imageUrl).then(
+      (_) => requestId == _pageRequestId,
+    );
+    return _pageAudio.loadPage(page, readyToPlay: ready);
   }
 
   Future<void> _handleGoToPage(int pageIndex) async {
@@ -231,15 +232,7 @@ class ReaderSessionImpl implements ReaderSession {
       }
     }
 
-    final requestId = ++_pageRequestId;
-    await _imageReadyProbe(nextPage.imageUrl);
-    if (requestId != _pageRequestId) {
-      return;
-    }
-    await _pageAudio.loadPage(nextPage);
-    if (requestId != _pageRequestId) {
-      return;
-    }
+    await _loadPageAudio(nextPage);
   }
 
   Future<void> _handlePracticePrimaryAction() async {

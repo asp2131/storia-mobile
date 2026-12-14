@@ -112,7 +112,7 @@ class _PageAudio implements PageAudio {
   @override
   Stream<AudioSnapshot> get states => _states.stream;
   @override
-  Future<void> loadPage(PageData page) async {
+  Future<void> loadPage(PageData page, {Future<bool>? readyToPlay}) async {
     loadedPages.add(page.id);
   }
 

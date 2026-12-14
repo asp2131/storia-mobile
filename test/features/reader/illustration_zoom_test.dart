@@ -49,6 +49,35 @@ void main() {
     }
   }
 
+  testWidgets(
+    'portrait art stays centered in a wide strip until it overflows',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = PageController(viewportFraction: .9);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: IllustrationZoom(
+            active: true,
+            strip: controller,
+            imageAspectRatio: () => .6,
+            child: PageView(
+              controller: controller,
+              scrollDirection: Axis.vertical,
+              padEnds: false,
+              children: const [SizedBox(key: Key('page'))],
+            ),
+          ),
+        ),
+      );
+      await twice(tester, const Offset(850, 300));
+      expect(tester.getCenter(page).dx, 600);
+      expect(tester.getSize(page).width, 1200);
+      expect(tester.getRect(page).width, 2400);
+    },
+  );
+
   testWidgets('double tap zooms, drag pans, reset restores page swipes', (
     tester,
   ) async {

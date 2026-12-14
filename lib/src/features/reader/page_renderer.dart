@@ -16,6 +16,9 @@ import 'pronunciation_highlight.dart';
 
 class PageRenderer extends StatefulWidget {
   final PageData page;
+  /// Fires on decode or error, so missing art cannot block adjacent pages.
+  final VoidCallback? onImageResolved;
+  final ValueChanged<double>? onImageAspectRatio;
   final ValueListenable<Offset>? tiltOffsetListenable;
   final Duration narrationPosition;
   final bool isActive;
@@ -30,6 +33,8 @@ class PageRenderer extends StatefulWidget {
   const PageRenderer({
     super.key,
     required this.page,
+    this.onImageResolved,
+    this.onImageAspectRatio,
     this.tiltOffsetListenable,
     required this.narrationPosition,
     required this.isActive,
@@ -84,6 +89,7 @@ class _PageRendererState extends State<PageRenderer> {
             Size(image.image.width.toDouble(), image.image.height.toDouble()),
           );
         }
+        image.dispose();
         stream.removeListener(listener);
       },
       onError: (_, __) {
@@ -96,9 +102,9 @@ class _PageRendererState extends State<PageRenderer> {
 
     stream.addListener(listener);
     final size = await completer.future;
-    if (!mounted) {
-      return;
-    }
+    if (!mounted || imageUrl != widget.page.imageUrl) return;
+    widget.onImageResolved?.call();
+    if (!size.isEmpty) widget.onImageAspectRatio?.call(size.aspectRatio);
     setState(() {
       _sourceImageSize = size;
     });
@@ -290,34 +296,21 @@ class _PageRendererState extends State<PageRenderer> {
       fit: BoxFit.contain,
       width: double.infinity,
       height: double.infinity,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded) return child;
+      frameBuilder: (context, child, frame, _) {
+        // Show the illustration with its text on the first decoded frame.
+        if (frame != null) return child;
         return Stack(
           fit: StackFit.expand,
           children: [
-            // Neutral fill + spinner until the first frame paints. Matches the
-            // no-image placeholder color so there's no flash on swap.
-            if (frame == null)
-              Stack(
-                fit: StackFit.expand,
-                children: [
-                  PageLoadingShader(
-                    dark: Theme.of(context).brightness == Brightness.dark,
-                  ),
-                  const Center(
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: CircularProgressIndicator(strokeWidth: 3),
-                    ),
-                  ),
-                ],
+            PageLoadingShader(
+              dark: Theme.of(context).brightness == Brightness.dark,
+            ),
+            const Center(
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: CircularProgressIndicator(strokeWidth: 3),
               ),
-            AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: child,
             ),
           ],
         );

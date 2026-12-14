@@ -30,6 +30,7 @@ import 'liquid_page_clipper.dart';
 import 'overlay/text_overlay_utils.dart';
 import 'page_like_button.dart';
 import 'reader_toolbar.dart';
+import 'swipe_up_hint.dart';
 import 'runtime/providers/reader_capabilities_provider.dart';
 import 'page_renderer.dart';
 import 'reader_tilt.dart';
@@ -74,6 +75,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   /// the pages are identical apart from their narration urls.
   String? _initializedBookId;
   String? _preloadedManifestBookId;
+  String? _resolvedOpeningImage;
+
+  /// The first drag on the opening page retires the swipe hint for this visit.
+  Timer? _swipeHintTimer;
+  bool _swipeHintReady = false;
+  bool _swipeHintDismissed = false;
   bool _walkthroughDismissed = false;
 
   // Book-finished celebration trigger: swipe forward past the last page.
@@ -108,6 +115,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   bool _handleReaderScroll(ScrollNotification notification, Book book) {
     final metrics = notification.metrics;
     if (notification.depth != 0 || metrics is! PageMetrics) return false;
+    if (!_swipeHintDismissed &&
+        notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _swipeHintTimer?.cancel();
+      setState(() => _swipeHintDismissed = true);
+    }
     if (notification is ScrollStartNotification) {
       _turnStartPage = metrics.page?.round() ?? 0;
       _turnTouch = notification.dragDetails?.localPosition;
@@ -175,6 +188,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   void dispose() {
+    _swipeHintTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(
       _controller.dispatch(const ReaderExperienceEnd(reason: 'screen_dispose')),
@@ -207,6 +221,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       readerExperienceControllerProvider(widget.bookId),
       (previous, next) {
         if (previous == null) return;
+        if (!_swipeHintDismissed &&
+            !_swipeHintReady &&
+            next.readerState.activePageIndex == 0 &&
+            !previous.readerState.narrationCompleted &&
+            next.readerState.narrationCompleted) {
+          _swipeHintTimer?.cancel();
+          setState(() => _swipeHintReady = true);
+        }
         final wasCelebrating = previous.readerState.showCelebration;
         final isCelebrating = next.readerState.showCelebration;
         if (isCelebrating && !wasCelebrating) {
@@ -240,6 +262,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     book.pages.length - 1,
                   )
                 : 0;
+            if (!isVoiceSwitch) {
+              _swipeHintTimer?.cancel();
+              _swipeHintReady = false;
+              _swipeHintDismissed = false;
+              if (book.pages.length > 1) {
+                _swipeHintTimer = Timer(const Duration(seconds: 20), () {
+                  setState(() => _swipeHintReady = true);
+                });
+              }
+            }
             _initializedBookId = startKey;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
@@ -253,7 +285,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             });
           }
 
-          if (capabilities.allowsWordHelp &&
+          final activeIndex = state.readerState.activePageIndex.clamp(
+            0,
+            book.pages.length - 1,
+          );
+          final activePage = book.pages[activeIndex];
+          // Give the opening picture priority over page two and word clips.
+          final openingImage = book.pages.first.imageUrl;
+          final opening = activeIndex == 0 &&
+              openingImage != null &&
+              openingImage.isNotEmpty &&
+              _resolvedOpeningImage != openingImage;
+
+          if (!opening &&
+              capabilities.allowsWordHelp &&
               _preloadedManifestBookId != book.id) {
             _preloadedManifestBookId = book.id;
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -262,11 +307,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             });
           }
 
-          final activeIndex = state.readerState.activePageIndex.clamp(
-            0,
-            book.pages.length - 1,
-          );
-          final activePage = book.pages[activeIndex];
           final wordHelpSnapshot = state.wordHelpSnapshot;
           final hasNarration = (activePage.narrationUrl ?? '').isNotEmpty;
           final hasSoundscape = (activePage.soundscapeUrl ?? '').isNotEmpty;
@@ -298,7 +338,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     scrollDirection: turns.direction,
                     // Keep one adjacent viewport ready before the next swipe.
                     // The virtualization window below bounds decoded pages.
-                    allowImplicitScrolling: true,
+                    allowImplicitScrolling: !opening,
                     itemCount: book.pages.length,
                     onPageChanged: (index) {
                       unawaited(c.dispatch(ReaderExperiencePageChanged(index)));
@@ -319,6 +359,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         builder: (context, narrationPosition) {
                           return PageRenderer(
                             page: page,
+                            onImageResolved: opening && index == 0
+                                ? () => setState(
+                                    () => _resolvedOpeningImage = openingImage,
+                                  )
+                                : null,
                             tiltOffsetListenable: _tiltController,
                             narrationPosition: narrationPosition,
                             isActive: index == activeIndex,
@@ -437,6 +482,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       c.dispatch(const ReaderExperienceActivityDismissed()),
                     ),
                   ),
+                if (turns.direction == Axis.vertical &&
+                    activeIndex == 0 &&
+                    book.pages.length > 1 &&
+                    _swipeHintReady &&
+                    !_swipeHintDismissed &&
+                    (walkthroughSeen == true || _walkthroughDismissed))
+                  const SwipeUpHint(),
                 AudioControlsPill(
                   key: _audioKey,
                   voiceChip: capabilities.allowsParentNarration

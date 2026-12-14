@@ -55,17 +55,24 @@ String _selectionKey(String bookId) => 'narration_track:$bookId';
 /// `null` means the published Storia voice.
 class NarrationTrackSelection extends StateNotifier<String?> {
   NarrationTrackSelection(this._bookId) : super(null) {
-    _restore();
+    restored = _restore();
   }
 
   final String _bookId;
+  late final Future<void> restored;
+  bool _chosen = false;
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getString(_selectionKey(_bookId));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted && !_chosen) state = prefs.getString(_selectionKey(_bookId));
+    } catch (_) {
+      // Keep the published voice when local preferences are unavailable.
+    }
   }
 
   Future<void> select(String? trackId) async {
+    _chosen = true;
     state = trackId;
     final prefs = await SharedPreferences.getInstance();
     if (trackId == null) {
@@ -87,11 +94,19 @@ final readerBookProvider = FutureProvider.family<Book?, String>((
   ref,
   bookId,
 ) async {
-  final book = await ref.watch(currentBookProvider(bookId).future);
-  if (book == null) return null;
+  // Restore the local choice alongside the book. The default voice is
+  // already in the pages and needs no parent-recordings request.
+  final selection = narrationTrackSelectionProvider(bookId);
+  final book = ref.watch(currentBookProvider(bookId).future);
+  await ref.watch(selection.notifier).restored;
+  final selectedId = ref.watch(selection);
+  if (selectedId == null) return book;
 
-  final tracks = await ref.watch(bookNarrationTracksProvider(bookId).future);
-  final selectedId = ref.watch(narrationTrackSelectionProvider(bookId));
-
-  return applyTrackToBook(book, resolveSelectedTrack(tracks, selectedId));
+  final tracks = ref.watch(bookNarrationTracksProvider(bookId).future);
+  final pages = await book;
+  if (pages == null) return null;
+  return applyTrackToBook(
+    pages,
+    resolveSelectedTrack(await tracks, selectedId),
+  );
 });

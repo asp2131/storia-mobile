@@ -30,7 +30,10 @@ Future<void> _awaitImageReady(String? url) {
   }
 
   listener = ImageStreamListener(
-    (_, __) => finish(),
+    (image, _) {
+      image.dispose();
+      finish();
+    },
     onError: (_, __) => finish(),
   );
   stream.addListener(listener);

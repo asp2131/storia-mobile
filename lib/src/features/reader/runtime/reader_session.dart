@@ -9,6 +9,7 @@ class ReaderViewState {
     required this.activePageIndex,
     required this.narrationPosition,
     required this.isNarrationPlaying,
+    this.narrationCompleted = false,
     required this.isSoundscapePlaying,
     required this.narrationVolume,
     required this.soundscapeVolume,
@@ -23,6 +24,7 @@ class ReaderViewState {
       activePageIndex = 0,
       narrationPosition = Duration.zero,
       isNarrationPlaying = false,
+      narrationCompleted = false,
       isSoundscapePlaying = false,
       narrationVolume = 1.0,
       soundscapeVolume = 0.6,
@@ -35,6 +37,7 @@ class ReaderViewState {
   final int activePageIndex;
   final Duration narrationPosition;
   final bool isNarrationPlaying;
+  final bool narrationCompleted;
   final bool isSoundscapePlaying;
   final double narrationVolume;
   final double soundscapeVolume;
@@ -48,6 +51,7 @@ class ReaderViewState {
     int? activePageIndex,
     Duration? narrationPosition,
     bool? isNarrationPlaying,
+    bool? narrationCompleted,
     bool? isSoundscapePlaying,
     double? narrationVolume,
     double? soundscapeVolume,
@@ -57,6 +61,7 @@ class ReaderViewState {
     bool? showCelebration,
   }) {
     return ReaderViewState(
+      narrationCompleted: narrationCompleted ?? this.narrationCompleted,
       isReady: isReady ?? this.isReady,
       activePageIndex: activePageIndex ?? this.activePageIndex,
       narrationPosition: narrationPosition ?? this.narrationPosition,
@@ -76,6 +81,7 @@ class ReaderViewState {
       isReady == other.isReady &&
       activePageIndex == other.activePageIndex &&
       isNarrationPlaying == other.isNarrationPlaying &&
+      narrationCompleted == other.narrationCompleted &&
       isSoundscapePlaying == other.isSoundscapePlaying &&
       narrationVolume == other.narrationVolume &&
       soundscapeVolume == other.soundscapeVolume &&

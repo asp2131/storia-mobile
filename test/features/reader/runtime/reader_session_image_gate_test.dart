@@ -11,7 +11,7 @@ import 'package:loratone/src/features/reader/runtime/reader_session_impl.dart';
 
 void main() {
   group('ReaderSessionImpl gates audio on illustration readiness', () {
-    test('holds loadPage until the image-ready probe completes', () async {
+    test('buffers immediately but holds playback until the picture is ready', () async {
       final probe = Completer<void>();
       final pageAudio = _FakePageAudio();
       final session = ReaderSessionImpl(
@@ -24,15 +24,12 @@ void main() {
 
       unawaited(session.dispatch(ReaderStart(book: _book)));
       await pumpEventQueue();
-      expect(
-        pageAudio.loadPageCalls,
-        0,
-        reason: 'audio must not start before the illustration is ready',
-      );
+      expect(pageAudio.loadPageCalls, 1);
+      expect(pageAudio.loadedPageIds, isEmpty);
 
       probe.complete();
       await pumpEventQueue();
-      expect(pageAudio.loadPageCalls, 1);
+      expect(pageAudio.loadedPageIds, ['page-1']);
     });
 
     test('a stale page flip cancels the pending audio load', () async {
@@ -91,8 +88,9 @@ class _FakePageAudio implements PageAudio {
   Stream<AudioSnapshot> get states => _statesController.stream;
 
   @override
-  Future<void> loadPage(PageData page) async {
+  Future<void> loadPage(PageData page, {Future<bool>? readyToPlay}) async {
     loadPageCalls++;
+    if (readyToPlay != null && !await readyToPlay) return;
     loadedPageIds.add(page.id);
   }
 

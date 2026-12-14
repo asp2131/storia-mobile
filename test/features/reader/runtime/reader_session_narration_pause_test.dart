@@ -54,7 +54,7 @@ class _CountingPageAudio implements PageAudio {
   Stream<AudioSnapshot> get states => _statesController.stream;
 
   @override
-  Future<void> loadPage(PageData page) async {}
+  Future<void> loadPage(PageData page, {Future<bool>? readyToPlay}) async {}
 
   @override
   Future<void> toggleNarration() async {

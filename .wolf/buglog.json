@@ -4083,6 +4083,57 @@
         "reader",
         "intro"
       ]
+    },
+    {
+      "timestamp": "2026-12-13",
+      "error_message": "Vertical reader zoom clipped the current illustration above an unscaled next page.",
+      "file": "lib/src/features/reader/reader_screen.dart",
+      "root_cause": "Each page owned an independent clipped zoom transform inside the shorter vertical viewport.",
+      "fix": "Zoom the vertical PageView as a unit, pan through its scroll position, and suspend snapping and liquid transitions while magnified.",
+      "tags": [
+        "reader",
+        "zoom",
+        "pageview"
+      ]
+    },
+    {
+      "timestamp": "2026-12-14",
+      "error_message": "A Timer is still pending even after the widget tree was disposed (reader_screen_coordinator_test: fresh open always starts at page 0)",
+      "file": "lib/src/features/reader/swipe_up_hint.dart",
+      "root_cause": "flutter_animate's Animate always schedules play via Future.delayed(widget.delay) \u2014 even a zero delay leaves a pending Timer when a looping hint mounts at the end of a test.",
+      "fix": "Use a plain AnimationController.repeat() with Interval curves for always-on looping widgets in the reader.",
+      "tags": [
+        "flutter_animate",
+        "timer",
+        "widget-test",
+        "reader",
+        "animation"
+      ]
+    },
+    {
+      "timestamp": "2026-12-14",
+      "error_message": "Slow book opening with the swipe guide visible before narration",
+      "file": "lib/src/audio/audio_engine.dart",
+      "root_cause": "Narration and soundscape sources loaded serially after image readiness. The guide also animated immediately on page one.",
+      "fix": "Prepare both tracks concurrently and start together. Defer the guide until natural narration completion or 20 seconds, cancelling on drag or dispose.",
+      "tags": [
+        "reader",
+        "audio",
+        "startup"
+      ]
+    },
+    {
+      "timestamp": "2026-12-14",
+      "error_message": "Opening a book can leave page one or the first spoken word waiting after the reader loading screen.",
+      "file": "lib/src/features/reader/runtime/reader_session_impl.dart",
+      "root_cause": "Default playback waited on parent track metadata. The reader then fetched two page images and word metadata before starting audio preparation after image decode. Voice playback waited for the soundscape.",
+      "fix": "Restore the local voice choice alongside the book. Fetch recordings only when needed. Prioritize page one, buffer voice and music during image decode and gate playback on the active page's picture. Allow late music to join the narration.",
+      "tags": [
+        "reader",
+        "startup",
+        "narration",
+        "image"
+      ]
     }
   ]
 }

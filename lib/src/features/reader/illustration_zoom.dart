@@ -10,10 +10,16 @@ class IllustrationZoom extends StatefulWidget {
     super.key,
     required this.active,
     required this.child,
+    this.strip,
+    this.imageAspectRatio,
+    this.onZoomChanged,
   });
 
   final bool active;
   final Widget child;
+  final PageController? strip;
+  final double? Function()? imageAspectRatio;
+  final ValueChanged<bool>? onZoomChanged;
 
   @override
   State<IllustrationZoom> createState() => _IllustrationZoomState();
@@ -36,22 +42,57 @@ class _IllustrationZoomState extends State<IllustrationZoom> {
     }
   }
 
-  Offset _offset(Size size) => _relativeOffset.scale(size.width, size.height);
+  Offset _offset(Size size) {
+    final offset = _relativeOffset.scale(size.width, size.height);
+    final aspect = widget.imageAspectRatio?.call();
+    if (aspect == null || widget.strip == null) return offset;
+    // BoxFit.contain can leave wide gutters. Only allow horizontal pan
+    // through the part of the magnified illustration that exceeds the screen.
+    final width = math.min(
+      size.width,
+      size.height * widget.strip!.viewportFraction * aspect,
+    );
+    final center = size.width * (1 - _scale) / 2;
+    final travel = math.max(0.0, width * _scale - size.width) / 2;
+    return Offset(offset.dx.clamp(center - travel, center + travel), offset.dy);
+  }
 
-  Offset _scene(Offset point) => (point - _offset(context.size!)) / _scale;
+  Offset _scene(Offset point) =>
+      (point - _offset(context.size!)) / _scale +
+      Offset(0, widget.strip?.offset ?? 0);
 
   void _move(double scale, Offset focus, Offset anchor) {
     if (!widget.active) return;
     final size = context.size!;
     if (size.isEmpty) return;
+    final wasZoomed = _scale > 1;
     setState(() {
       _scale = scale.clamp(1.0, 5.0);
       final offset = focus - anchor * _scale;
+      var dy = offset.dy;
+      final strip = widget.strip;
+      if (strip != null) {
+        // Keep the visible center near the PageView center so page changes,
+        // narration and virtualization track the magnified reading position.
+        final position = strip.position;
+        if (_scale == 1) {
+          strip.jumpToPage(strip.page!.round());
+        } else if (wasZoomed) {
+          final center = (size.height - size.height / _scale) / 2;
+          final pixels = (-dy / _scale - center).clamp(
+            0.0,
+            position.maxScrollExtent,
+          );
+          if (pixels != position.pixels) strip.jumpTo(pixels);
+        }
+        dy += strip.offset * _scale;
+      }
       _relativeOffset = Offset(
         (offset.dx / size.width).clamp(1 - _scale, 0.0),
-        (offset.dy / size.height).clamp(1 - _scale, 0.0),
+        (dy / size.height).clamp(1 - _scale, 0.0),
       );
     });
+    if (wasZoomed != (_scale > 1)) widget.onZoomChanged?.call(_scale > 1);
   }
 
   void _signal(PointerSignalEvent event) {

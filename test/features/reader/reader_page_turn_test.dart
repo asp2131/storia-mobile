@@ -13,6 +13,7 @@ import 'package:loratone/src/features/reader/reader_screen.dart';
 import 'package:loratone/src/features/reader/runtime/providers/reader_capabilities_provider.dart';
 import 'package:loratone/src/features/reader/runtime/providers/reader_session_provider.dart';
 import 'package:loratone/src/features/reader/runtime/reader_session.dart';
+import 'package:loratone/src/features/reader/swipe_up_hint.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'application/reader_experience_fakes.dart';
@@ -36,8 +37,9 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> open(
+  Future<FakeReaderSession> open(
     WidgetTester tester, {
+    Book book = _book,
     bool reduceMotion = false,
     VoidCallback? onFinished,
   }) async {
@@ -51,7 +53,7 @@ void main() {
           readerCapabilitiesProvider.overrideWithValue(
             const ReaderCapabilities(access: ReaderAccess.guest),
           ),
-          currentBookProvider(_book.id).overrideWith((ref) async => _book),
+          currentBookProvider(book.id).overrideWith((ref) async => book),
           readerSessionProvider.overrideWithValue(session),
           readerExperienceEffectsProvider.overrideWithValue(
             const NoopReaderExperienceEffects(),
@@ -64,7 +66,7 @@ void main() {
               disableAnimations: reduceMotion,
             ),
             child: ReaderScreen(
-              bookId: _book.id,
+              bookId: book.id,
               onPageChanged: (page) => session.emitState(
                 const ReaderViewState.initial().copyWith(
                   activePageIndex: page,
@@ -79,6 +81,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    return session;
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -87,6 +90,109 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  testWidgets('prepares page two after the opening picture resolves', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      book: const Book(
+        id: 'illustrated',
+        title: 'The Last Light',
+        pageCount: 2,
+        pages: [
+          PageData(
+            id: 'a',
+            pageNumber: 1,
+            imageUrl: 'https://example.test/cover.png',
+          ),
+          PageData(id: 'b', pageNumber: 2),
+        ],
+      ),
+    );
+    final renderers = find.byType(PageRenderer, skipOffstage: false);
+    expect(renderers, findsOneWidget);
+    tester.widget<PageRenderer>(renderers).onImageResolved!();
+    await tester.pump();
+    expect(renderers, findsNWidgets(2));
+  });
+
+  testWidgets('reduced motion keeps the swipe guide visible and still', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SwipeUpHint(),
+        ),
+      ),
+    );
+
+    final finger = find.byIcon(Icons.pan_tool_alt);
+    final guide = find.byType(CustomPaint);
+    expect(tester.getRect(guide).top, lessThan(tester.getRect(finger).top));
+    final start = tester.getCenter(finger);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getCenter(finger), start);
+    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('swipe hint waits for narration completion, ignoring pauses', (
+    tester,
+  ) async {
+    final session = await open(tester);
+    final ready = const ReaderViewState.initial().copyWith(isReady: true);
+    session.emitState(ready.copyWith(isNarrationPlaying: true));
+    await tester.pump();
+    session.emitState(ready);
+    await tester.pump();
+    expect(find.byType(SwipeUpHint), findsNothing);
+    session.emitState(ready.copyWith(narrationCompleted: true));
+    await tester.pump(); // Deliver the asynchronous session event.
+    await tester.pump(); // Render the updated reader.
+    expect(find.byType(SwipeUpHint), findsOneWidget);
+  });
+
+  testWidgets('an early swipe suppresses both hint triggers', (tester) async {
+    final session = await open(tester);
+    final drag = await tester.startGesture(const Offset(180, 500));
+    await drag.moveBy(const Offset(0, -40));
+    await drag.cancel();
+    await settle(tester);
+    session.emitState(
+      const ReaderViewState.initial().copyWith(
+        isReady: true,
+        narrationCompleted: true,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 21));
+    expect(find.byType(SwipeUpHint), findsNothing);
+  });
+
+  testWidgets('swipe-up hand appears after 20 seconds until the first drag', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.byType(SwipeUpHint), findsNothing);
+    await tester.pump(const Duration(seconds: 19));
+    expect(find.byType(SwipeUpHint), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SwipeUpHint), findsOneWidget);
+
+    final drag = await tester.startGesture(const Offset(180, 500));
+    await drag.moveBy(const Offset(0, -40));
+    await tester.pump();
+    expect(find.byType(SwipeUpHint), findsNothing);
+
+    // Coming back to the first page does not replay it.
+    await drag.moveBy(const Offset(0, 40));
+    await drag.up();
+    await settle(tester);
+    expect(find.byType(SwipeUpHint), findsNothing);
+  });
 
   testWidgets('toolbar jumps to the chosen page', (tester) async {
     await open(tester);

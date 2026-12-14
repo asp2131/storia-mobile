@@ -30,6 +30,117 @@ void main() {
     });
 
     group('loadPage', () {
+      test(
+        'prepares both tracks concurrently and starts them together',
+        () async {
+          final gate = Completer<void>();
+          narration.sourceGate = gate;
+          final load = engine.loadPage(
+            const PageData(
+              id: 'p1',
+              pageNumber: 1,
+              narrationUrl: 'voice',
+              soundscapeUrl: 'music',
+            ),
+          );
+          await Future<void>.delayed(Duration.zero);
+          expect(narration.setSourceCalls, ['voice']);
+          expect(soundscape.setSourceCalls, ['music']);
+          expect(soundscape.playCount, 0);
+          gate.complete();
+          await load;
+          expect(narration.playCount, 1);
+          expect(soundscape.playCount, 1);
+        },
+      );
+
+      test(
+        'only natural narration completion sets the completion flag',
+        () async {
+          narration.autoComplete = false;
+          final snapshots = <AudioSnapshot>[];
+          final sub = engine.states.listen(snapshots.add);
+          addTearDown(sub.cancel);
+          await engine.loadPage(
+            const PageData(id: 'p1', pageNumber: 1, narrationUrl: 'voice'),
+          );
+          await narration.pause();
+          await Future<void>.delayed(Duration.zero);
+          expect(snapshots.last.narrationCompleted, isFalse);
+          narration.stateController.add(RawPlayerState.completed);
+          await Future<void>.delayed(Duration.zero);
+          expect(snapshots.last.narrationCompleted, isTrue);
+          await engine.loadPage(const PageData(id: 'p2', pageNumber: 2));
+          await Future<void>.delayed(Duration.zero);
+          expect(snapshots.last.narrationCompleted, isFalse);
+        },
+      );
+
+      const page = PageData(
+        id: 'p1',
+        pageNumber: 1,
+        narrationUrl: 'voice',
+        soundscapeUrl: 'music',
+      );
+
+      test(
+        'buffers under the illustration and starts voice before slow music',
+        () async {
+          final image = Completer<bool>();
+          final music = Completer<void>();
+          soundscape.sourceGate = music;
+          final load = engine.loadPage(page, readyToPlay: image.future);
+          await pumpEventQueue();
+          expect(narration.setSourceCalls, ['voice']);
+          expect(soundscape.setSourceCalls, ['music']);
+          expect(narration.playCount, 0);
+          expect(soundscape.playCount, 0);
+
+          image.complete(true);
+          await pumpEventQueue();
+          expect(narration.playCount, 1);
+          expect(soundscape.playCount, 0);
+
+          music.complete();
+          await load;
+          expect(narration.playCount, 1);
+          expect(soundscape.playCount, 1);
+        },
+      );
+
+      test('a buffered page that was left never plays', () async {
+        final image = Completer<bool>();
+        final load = engine.loadPage(page, readyToPlay: image.future);
+        await pumpEventQueue();
+        image.complete(false);
+        await load;
+        expect(narration.playCount, 0);
+        expect(soundscape.playCount, 0);
+      });
+
+      test('late music cannot start after leaving the book', () async {
+        final music = Completer<void>();
+        soundscape.sourceGate = music;
+        final load = engine.loadPage(page);
+        await pumpEventQueue();
+        expect(narration.playCount, 1);
+        await engine.stopAll();
+        music.complete();
+        await load;
+        expect(soundscape.playCount, 0);
+      });
+
+      test('a missing soundscape does not silence the voice', () async {
+        final music = Completer<void>();
+        soundscape.sourceGate = music;
+        final load = engine.loadPage(page);
+        await pumpEventQueue();
+        music.completeError(StateError('not found'));
+        await load;
+        expect(narration.playCount, 1);
+        expect(soundscape.playCount, 0);
+      });
+
       test('autoplays narration and soundscape together', () async {
         narration.autoComplete = false;
         soundscape.autoComplete = false;
@@ -421,6 +532,7 @@ void main() {
 
 class FakeRawPlayer implements RawPlayer {
   bool autoComplete = true;
+  Completer<void>? sourceGate;
   Completer<void>? _playCompleter;
   Timer? _autoCompleteTimer;
 
@@ -444,6 +556,7 @@ class FakeRawPlayer implements RawPlayer {
   @override
   Future<void> setSource(String url) async {
     setSourceCalls.add(url);
+    await sourceGate?.future;
   }
 
   @override

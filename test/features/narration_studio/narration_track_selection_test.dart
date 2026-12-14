@@ -1,7 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:loratone/src/data/models.dart';
+import 'package:loratone/src/data/providers.dart';
 import 'package:loratone/src/features/narration_studio/application/narration_track_selection.dart';
+import 'package:loratone/src/features/narration_studio/data/narration_providers.dart';
 import 'package:loratone/src/features/narration_studio/domain/narration_track.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 TextElement _element(String id, String text) => TextElement(
   id: id,
@@ -58,6 +64,66 @@ NarrationTrack _track(List<NarrationPageRecording> pages, {bool isReady = true})
     );
 
 void main() {
+  group('readerBookProvider', () {
+    test('the published voice opens without fetching parent tracks', () async {
+      SharedPreferences.setMockInitialValues({});
+      final book = _book([_page(1)]);
+      var requested = false;
+      final container = ProviderContainer(
+        overrides: [
+          currentBookProvider(book.id).overrideWith((ref) async => book),
+          bookNarrationTracksProvider(book.id).overrideWith((ref) async {
+            requested = true;
+            return [];
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(
+        await container.read(readerBookProvider(book.id).future),
+        same(book),
+      );
+      expect(requested, isFalse);
+    });
+
+    test(
+      'restores the selected voice and fetches it alongside the book',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'narration_track:book-1': 'track-1',
+        });
+        final book = Completer<Book>();
+        var requested = false;
+        final container = ProviderContainer(
+          overrides: [
+            currentBookProvider('book-1').overrideWith((ref) => book.future),
+            bookNarrationTracksProvider('book-1').overrideWith((ref) async {
+              requested = true;
+              return [
+                _track([_recording(1)]),
+              ];
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+        final reader = readerBookProvider('book-1');
+        final result = container.read(reader.future);
+        await pumpEventQueue();
+        expect(requested, isTrue);
+        final published = _book([_page(1)]);
+        book.complete(published);
+        expect(
+          (await result)!.pages.first.narrationUrl,
+          'https://cdn.test/mom.m4a',
+        );
+        await container
+            .read(narrationTrackSelectionProvider('book-1').notifier)
+            .select(null);
+        expect(await container.read(reader.future), same(published));
+      },
+    );
+  });
+
   group('countRenderedWords', () {
     // PARITY FIXTURE — mirrors src/lib/narration/referenceWords.test.ts in the
     // web repo. Both tokenizers must agree or word highlighting misaligns.
