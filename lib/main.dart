@@ -5,6 +5,8 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app.dart';
+import 'src/audio/launch_chime.dart'
+    if (dart.library.js_interop) 'src/audio/launch_chime_web.dart';
 import 'src/core/resilient_cache_manager.dart';
 import 'src/core/widgets/gate_lockout.dart';
 import 'src/core/widgets/launch_splash.dart';
@@ -18,6 +20,7 @@ Future<void> main() async {
   runApp(
     LaunchSplash(
       app: _initializeApp(),
+      chime: LaunchChime(),
       firstFrame: WidgetsBinding.instance.waitUntilFirstFrameRasterized,
     ),
   );

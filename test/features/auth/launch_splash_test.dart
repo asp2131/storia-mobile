@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:loratone/src/audio/launch_chime.dart'
+    if (dart.library.js_interop) 'package:loratone/src/audio/launch_chime_web.dart';
 import 'package:loratone/src/core/widgets/launch_splash.dart';
 import 'package:lottie/lottie.dart';
 
@@ -13,6 +15,53 @@ void main() {
   }
 
   const destination = SizedBox(key: ValueKey('destination'));
+
+  for (final blocked in [false, true]) {
+    testWidgets('cues the sound once after the first frame, blocked=$blocked', (
+      tester,
+    ) async {
+      await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
+      final first = Completer<void>();
+      final sound = _Chime()..blocked = blocked;
+      await tester.pumpWidget(
+        LaunchSplash(
+          app: Future.value(destination),
+          firstFrame: first.future,
+          chime: sound,
+        ),
+      );
+      await frames(tester, 30);
+      expect(sound.asset, LaunchSplash.sound);
+      expect(sound.plays, 0);
+      first.complete();
+      await frames(tester, 10);
+      expect(sound.plays, 0);
+      await frames(tester, 15);
+      expect(sound.plays, 1);
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(sound.plays, 1);
+      expect(sound.closes, 1);
+      expect(find.byWidget(destination), findsOneWidget);
+    });
+  }
+
+  testWidgets('backgrounding stops the chime without a restart', (
+    tester,
+  ) async {
+    await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
+    final sound = _Chime();
+    await tester.pumpWidget(
+      LaunchSplash(app: Future.value(destination), chime: sound),
+    );
+    await frames(tester, 50);
+    expect(sound.plays, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(sound.closes, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(sound.plays, 1);
+    expect(sound.closes, 1);
+  });
 
   testWidgets(
     'plays the bundled logo once and blocks taps until the fade ends',
@@ -44,7 +93,7 @@ void main() {
         tester.getTopLeft(tagline).dy,
         greaterThan(tester.getBottomLeft(find.byType(Lottie)).dy),
       );
-      expect(LaunchSplash.playback, lessThan(logo!.duration));
+      expect(logo!.duration, LaunchSplash.playback);
       final start = tester.binding.clock.now();
       await frames(tester, 90);
       await tester.tapAt(const Offset(100, 100));
@@ -150,4 +199,27 @@ void main() {
     expect(find.byWidget(destination), findsOneWidget);
     expect(find.byType(AnimatedOpacity), findsNothing);
   });
+}
+
+class _Chime implements LaunchChime {
+  String? asset;
+  bool blocked = false;
+  int plays = 0;
+  int closes = 0;
+
+  @override
+  Future<void> prepare(String path) async {
+    asset = path;
+  }
+
+  @override
+  Future<void> play() async {
+    plays++;
+    if (blocked) throw StateError('Autoplay blocked');
+  }
+
+  @override
+  Future<void> dispose() async {
+    closes++;
+  }
 }

@@ -5,15 +5,24 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
 
+import '../../audio/launch_chime.dart'
+    if (dart.library.js_interop) '../../audio/launch_chime_web.dart';
 import '../theme/loratone_entry_colors.dart';
 import '../theme/storia_motion.dart';
 import '../theme/storia_spacing.dart';
 
 /// Plays once per app launch while the normal router and services start.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash({super.key, required this.app, this.firstFrame});
+  const LaunchSplash({
+    super.key,
+    required this.app,
+    this.firstFrame,
+    this.chime,
+  });
 
   final Future<Widget> app;
+  final LaunchChime? chime;
+  static const sound = 'assets/audio/sfx/loratone_chime.mp3';
   final Future<void>? firstFrame;
   // Keep the full letter sequence, smile and final upward glance.
   static const playback = Duration(milliseconds: 2600);
@@ -24,7 +33,7 @@ class LaunchSplash extends StatefulWidget {
 }
 
 class _LaunchSplashState extends State<LaunchSplash>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _progress = ValueNotifier<double>(0);
   late final _animation = Animation<double>.fromValueListenable(_progress);
   late final Ticker _ticker = createTicker(_tick);
@@ -38,9 +47,55 @@ class _LaunchSplashState extends State<LaunchSplash>
   Timer? _deadline;
   bool _timedOut = false;
 
+  bool _audioReady = false;
+  bool _audioCued = false;
+  bool _audioClosed = false;
+
+  Future<void> _prepareChime() async {
+    try {
+      await widget.chime?.prepare(LaunchSplash.sound);
+      _audioReady = true;
+    } catch (error) {
+      debugPrint('Launch sound unavailable: $error');
+    }
+  }
+
+  Future<void> _cueChime() async {
+    // Never start a late sound over the next screen.
+    if (_audioClosed || _audioCued || !_audioReady) return;
+    _audioCued = true;
+    try {
+      await widget.chime?.play();
+    } catch (error) {
+      debugPrint('Launch sound skipped: $error');
+    }
+  }
+
+  Future<void> _closeChime() async {
+    if (_audioClosed) return;
+    _audioClosed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    try {
+      await widget.chime?.dispose();
+    } catch (error) {
+      debugPrint('Launch sound cleanup: $error');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(_closeChime());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_prepareChime());
     _play();
   }
 
@@ -59,6 +114,7 @@ class _LaunchSplashState extends State<LaunchSplash>
       if (mounted && !_removed) _ticker.start();
     } catch (error) {
       debugPrint('Could not play launch animation: $error');
+      unawaited(_closeChime());
       if (mounted) setState(() => _finished = true);
     }
   }
@@ -77,6 +133,9 @@ class _LaunchSplashState extends State<LaunchSplash>
     _visible += delta > maxStep ? maxStep : delta;
     final moving = _visible - const Duration(milliseconds: 240);
     if (moving.isNegative) return;
+    if (!_audioCued && moving < const Duration(milliseconds: 120)) {
+      unawaited(_cueChime());
+    }
     _progress.value =
         (moving.inMicroseconds / LaunchSplash.playback.inMicroseconds).clamp(
           0.0,
@@ -88,6 +147,7 @@ class _LaunchSplashState extends State<LaunchSplash>
     }
     if (_progress.value == 1) {
       _ticker.stop();
+      unawaited(_closeChime());
       setState(() => _finished = true);
     }
   }
@@ -103,6 +163,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   @override
   void dispose() {
     _deadline?.cancel();
+    unawaited(_closeChime());
     _ticker.dispose();
     _progress.dispose();
     super.dispose();
@@ -111,6 +172,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) unawaited(_closeChime());
     return FutureBuilder<Widget>(
       future: widget.app,
       builder: (context, snapshot) {
