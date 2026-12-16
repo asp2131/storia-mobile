@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/launch_splash.dart';
 import '../../../core/widgets/watercolor_scaffold.dart';
 
 class AuthGateScreen extends StatelessWidget {
@@ -8,8 +9,10 @@ class AuthGateScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      body: WatercolorScaffold(
-        child: Center(child: CircularProgressIndicator()),
+      body: LaunchPending(
+        child: WatercolorScaffold(
+          child: Center(child: CircularProgressIndicator()),
+        ),
       ),
     );
   }

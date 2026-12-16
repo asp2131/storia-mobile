@@ -144,7 +144,7 @@ class _Piece extends StatelessWidget {
   final Rect? crop;
   String get asset => 'assets/images/intro/$file';
 
-  Widget _art() {
+  Widget _art({double? thumbnailScale}) {
     final region = crop;
     if (region != null) {
       return ClipRect(
@@ -152,13 +152,33 @@ class _Piece extends StatelessWidget {
           children: [
             Positioned.fromRect(
               rect: region,
-              child: Image.asset(asset, fit: BoxFit.fill),
+              child: Image.asset(
+                asset,
+                fit: BoxFit.fill,
+                cacheWidth: thumbnailScale == null
+                    ? null
+                    : (region.width * thumbnailScale).ceil(),
+              ),
             ),
           ],
         ),
       );
     }
-    return SizedBox.expand(child: Image.asset(asset, fit: BoxFit.cover));
+    // The runner is landscape in a nearly square frame, so size it by
+    // height to leave enough pixels for the horizontal crop.
+    final byHeight = file == 'runner.png';
+    return SizedBox.expand(
+      child: Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        cacheWidth: byHeight || thumbnailScale == null
+            ? null
+            : (width * thumbnailScale).ceil(),
+        cacheHeight: byHeight && thumbnailScale != null
+            ? (height * thumbnailScale).ceil()
+            : null,
+      ),
+    );
   }
 
   void _preview(BuildContext context) {
@@ -200,6 +220,9 @@ class _Piece extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = tape;
+    // Account for the outer FittedBox. Zoom dialogs use the original asset.
+    final canvasWidth = MediaQuery.sizeOf(context).width.clamp(0.0, 480.0);
+    final scale = MediaQuery.devicePixelRatioOf(context) * canvasWidth / 366;
     return Transform.rotate(
       angle: angle,
       child: Semantics(
@@ -220,7 +243,7 @@ class _Piece extends StatelessWidget {
                     fit: BoxFit.contain,
                   )
                 : crop != null
-                ? _art()
+                ? _art(thumbnailScale: scale)
                 : Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -242,7 +265,7 @@ class _Piece extends StatelessWidget {
                             borderRadius: BorderRadius.circular(window ? 4 : 0),
                             child: ColoredBox(
                               color: window ? _C.foam : _C.surface,
-                              child: _art(),
+                              child: _art(thumbnailScale: scale),
                             ),
                           ),
                         ),

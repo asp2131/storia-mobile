@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/loratone_library_colors.dart';
 import '../../core/theme/storia_spacing.dart';
 import '../../core/theme/loratone_entry_colors.dart';
+import '../../core/widgets/launch_splash.dart';
 import '../../core/widgets/aqua.dart';
 import '../../core/widgets/parental_gate.dart';
 import '../../data/analytics_repository.dart';
@@ -108,9 +109,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         onOpenBook: _openBook,
                       ),
                     },
-                    loading: () => const Center(
-                      child: CircularProgressIndicator(
-                        color: LoratoneLibraryColors.orange,
+                    loading: () => const LaunchPending(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: LoratoneLibraryColors.orange,
+                        ),
                       ),
                     ),
                     error: (_, __) => _LibraryMessage(

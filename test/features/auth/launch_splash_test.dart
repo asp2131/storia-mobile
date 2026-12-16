@@ -6,6 +6,12 @@ import 'package:loratone/src/core/widgets/launch_splash.dart';
 import 'package:lottie/lottie.dart';
 
 void main() {
+  Future<void> frames(WidgetTester tester, int count) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
   const destination = SizedBox(key: ValueKey('destination'));
 
   testWidgets(
@@ -38,16 +44,84 @@ void main() {
         tester.getTopLeft(tagline).dy,
         greaterThan(tester.getBottomLeft(find.byType(Lottie)).dy),
       );
-      await tester.pump(logo!.duration ~/ 2);
+      expect(LaunchSplash.playback, lessThan(logo!.duration));
+      final start = tester.binding.clock.now();
+      await frames(tester, 90);
       await tester.tapAt(const Offset(100, 100));
       expect(taps, 0);
-      await tester.pumpAndSettle();
+      expect(find.byWidget(destination), findsNothing);
+      expect(find.byWidget(destination, skipOffstage: false), findsOneWidget);
+      await frames(tester, 68);
+      expect(find.byWidget(destination), findsOneWidget);
+      expect(find.byType(Lottie), findsOneWidget);
+      // With services ready the splash should release input within 3.3s.
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(
+        tester.binding.clock.now().difference(start),
+        lessThanOrEqualTo(const Duration(milliseconds: 3300)),
+      );
       expect(find.byType(Lottie), findsNothing);
       expect(tagline, findsNothing);
       await tester.tapAt(const Offset(100, 100));
       expect(taps, 1);
     },
   );
+
+  testWidgets('native launch and a stalled frame cannot skip the reveal', (
+    tester,
+  ) async {
+    await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
+    final first = Completer<void>();
+    await tester.pumpWidget(
+      LaunchSplash(app: Future.value(destination), firstFrame: first.future),
+    );
+    await tester.pump();
+    await tester.pump();
+    double progress() =>
+        tester.widget<Lottie>(find.byType(Lottie)).controller!.value;
+    await frames(tester, 75);
+    expect(progress(), 0);
+    first.complete();
+    await frames(tester, 40);
+    expect(progress(), inExclusiveRange(0, .25));
+    final before = progress();
+    await tester.pump(const Duration(seconds: 3));
+    expect(progress() - before, lessThan(.02));
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(find.byType(Lottie), findsNothing);
+  });
+
+  for (final timeout in [false, true]) {
+    testWidgets(
+      'holds finished logo until ${timeout ? "timeout" : "library ready"}',
+      (tester) async {
+        await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
+        final loading = ValueNotifier(true);
+        addTearDown(loading.dispose);
+        await tester.pumpWidget(
+          LaunchSplash(
+            app: Future.value(
+              ValueListenableBuilder<bool>(
+                valueListenable: loading,
+                builder: (_, pending, _) => pending
+                    ? const LaunchPending(child: SizedBox())
+                    : destination,
+              ),
+            ),
+          ),
+        );
+        await frames(tester, 210);
+        expect(tester.widget<Lottie>(find.byType(Lottie)).controller!.value, 1);
+        if (timeout) {
+          await tester.pump(const Duration(seconds: 2));
+        } else {
+          loading.value = false;
+        }
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        expect(find.byType(Lottie), findsNothing);
+      },
+    );
+  }
 
   testWidgets('holds the final pose while the app is still loading', (
     tester,

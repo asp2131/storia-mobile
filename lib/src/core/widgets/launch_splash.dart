@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
 
@@ -7,9 +11,12 @@ import '../theme/storia_spacing.dart';
 
 /// Plays once per app launch while the normal router and services start.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash({super.key, required this.app});
+  const LaunchSplash({super.key, required this.app, this.firstFrame});
 
   final Future<Widget> app;
+  final Future<void>? firstFrame;
+  // Keep the full letter sequence, smile and final upward glance.
+  static const playback = Duration(milliseconds: 2600);
   static const asset = 'assets/lottie/loratone_launch.json';
 
   @override
@@ -18,10 +25,18 @@ class LaunchSplash extends StatefulWidget {
 
 class _LaunchSplashState extends State<LaunchSplash>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this);
+  final _progress = ValueNotifier<double>(0);
+  late final _animation = Animation<double>.fromValueListenable(_progress);
+  late final Ticker _ticker = createTicker(_tick);
   LottieComposition? _logo;
+  Duration _previous = Duration.zero;
+  Duration _visible = Duration.zero;
+  bool _paintDestination = false;
   bool _finished = false;
   bool _removed = false;
+  int _pending = 0;
+  Timer? _deadline;
+  bool _timedOut = false;
 
   @override
   void initState() {
@@ -34,20 +49,62 @@ class _LaunchSplashState extends State<LaunchSplash>
       final logo = await AssetLottie(LaunchSplash.asset).load();
       if (!mounted) return;
       setState(() => _logo = logo);
-      _controller.duration = logo.duration;
-      await _controller.forward().orCancel;
-    } on TickerCanceled {
-      return;
+      // Frame zero must be laid out and the native launch window must
+      // have a chance to clear before the letters start moving.
+      await WidgetsBinding.instance.endOfFrame;
+      await widget.firstFrame?.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      );
+      if (mounted && !_removed) _ticker.start();
     } catch (error) {
-      // A missing or invalid logo must never prevent entry.
       debugPrint('Could not play launch animation: $error');
+      if (mounted) setState(() => _finished = true);
     }
-    if (mounted) setState(() => _finished = true);
+  }
+
+  void _tick(Duration elapsed) {
+    final delta = elapsed - _previous;
+    _previous = elapsed;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null &&
+        state != AppLifecycleState.resumed &&
+        !(kIsWeb && state == AppLifecycleState.inactive)) {
+      return;
+    }
+    // A blocked frame or background/resume must not consume the entire reveal.
+    const maxStep = Duration(milliseconds: 33);
+    _visible += delta > maxStep ? maxStep : delta;
+    final moving = _visible - const Duration(milliseconds: 240);
+    if (moving.isNegative) return;
+    _progress.value =
+        (moving.inMicroseconds / LaunchSplash.playback.inMicroseconds).clamp(
+          0.0,
+          1.0,
+        );
+    if (!_paintDestination && _progress.value >= .8) {
+      // Paint the next route during the still smile at the end.
+      setState(() => _paintDestination = true);
+    }
+    if (_progress.value == 1) {
+      _ticker.stop();
+      setState(() => _finished = true);
+    }
+  }
+
+  void _pendingChanged(int delta) {
+    if (_removed) return;
+    _pending += delta;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_removed) setState(() {});
+    });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _deadline?.cancel();
+    _ticker.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -62,25 +119,40 @@ class _LaunchSplashState extends State<LaunchSplash>
         }
         final ready = snapshot.hasData;
         final show = !_removed && !(reduceMotion && ready);
+        if (show && ready && _finished && _pending > 0) {
+          _deadline ??= Timer(const Duration(seconds: 2), () {
+            if (mounted) setState(() => _timedOut = true);
+          });
+        }
+        final reveal = ready && _finished && (_pending == 0 || _timedOut);
         return Stack(
           alignment: Alignment.center,
           fit: StackFit.expand,
           children: [
             ExcludeFocus(
               excluding: show,
-              child: ExcludeSemantics(
-                excluding: show,
-                child: snapshot.data ?? const SizedBox.shrink(),
+              // Let routing, layout and image loading proceed, but avoid
+              // painting the entire intro behind an opaque animation.
+              child: Offstage(
+                offstage: show && !_paintDestination && !_finished,
+                child: ExcludeSemantics(
+                  excluding: show,
+                  child: snapshot.data ?? const SizedBox.shrink(),
+                ),
               ),
             ),
             if (show)
               AnimatedOpacity(
-                opacity: ready && _finished ? 0 : 1,
+                opacity: reveal ? 0 : 1,
                 duration: StoriaMotion.medium,
-                onEnd: () => setState(() {
-                  _removed = true;
-                  _logo = null;
-                }),
+                onEnd: () {
+                  if (!reveal) return;
+                  _deadline?.cancel();
+                  setState(() {
+                    _removed = true;
+                    _logo = null;
+                  });
+                },
                 child: ColoredBox(
                   color: LoratoneEntryColors.butter,
                   child: Center(
@@ -100,7 +172,7 @@ class _LaunchSplashState extends State<LaunchSplash>
                                       composition: _logo!,
                                       controller: reduceMotion
                                           ? const AlwaysStoppedAnimation(1.0)
-                                          : _controller,
+                                          : _animation,
                                       fit: BoxFit.contain,
                                       width: 440,
                                     ),
@@ -128,4 +200,34 @@ class _LaunchSplashState extends State<LaunchSplash>
       },
     );
   }
+}
+
+/// Marks a full-screen loading placeholder, so a cold launch can hold
+/// the finished logo briefly instead of flashing a second loading screen.
+class LaunchPending extends StatefulWidget {
+  const LaunchPending({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<LaunchPending> createState() => _LaunchPendingState();
+}
+
+class _LaunchPendingState extends State<LaunchPending> {
+  _LaunchSplashState? _splash;
+
+  @override
+  void initState() {
+    super.initState();
+    _splash = context.findAncestorStateOfType<_LaunchSplashState>();
+    _splash?._pendingChanged(1);
+  }
+
+  @override
+  void dispose() {
+    _splash?._pendingChanged(-1);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -15,26 +15,23 @@ import 'src/features/child/data/child_profile_providers.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   usePathUrlStrategy();
-  runApp(LaunchSplash(app: _initializeApp()));
+  runApp(
+    LaunchSplash(
+      app: _initializeApp(),
+      firstFrame: WidgetsBinding.instance.waitUntilFirstFrameRasterized,
+    ),
+  );
 }
 
 Future<Widget> _initializeApp() async {
-  await dotenv.load(fileName: '.env.client');
-
-  await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL'] ?? '',
-    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
-    authOptions: const FlutterAuthClientOptions(),
-  );
-
-  // Eagerly initialise the image cache manager so stale SQLite lock files
-  // are cleaned up before any widget tries to load a cached image.
-  await ResilientCacheManager.getInstance();
-
-  // Load any persisted parental-gate lockout so a force-quit doesn't evade it.
-  await GateLockout.instance.loadFromPrefs();
-
-  final anonId = await loadAnonId();
+  // Independent startup work can overlap, but the router must wait for
+  // auth, stale cache cleanup and the persisted parental lockout.
+  final (_, _, _, anonId) = await (
+    _initializeAuth(),
+    ResilientCacheManager.getInstance(),
+    GateLockout.instance.loadFromPrefs(),
+    loadAnonId(),
+  ).wait;
 
   return ProviderScope(
     overrides: [
@@ -44,5 +41,15 @@ Future<Widget> _initializeApp() async {
       ),
     ],
     child: const StoriaApp(),
+  );
+}
+
+Future<void> _initializeAuth() async {
+  await dotenv.load(fileName: '.env.client');
+
+  await Supabase.initialize(
+    url: dotenv.env['SUPABASE_URL'] ?? '',
+    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
+    authOptions: const FlutterAuthClientOptions(),
   );
 }

@@ -56,9 +56,21 @@ void main() {
     await pumpIntro(tester, const Size(320, 568));
     expect(find.byType(CoralHead), findsOneWidget);
     expect(find.text('Tap play to hear it'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Preview Reading on a cloud'));
+    final cloud = find.bySemanticsLabel('Preview Reading on a cloud');
+    final thumbnail = tester.widget<Image>(
+      find.descendant(of: cloud, matching: find.byType(Image)),
+    );
+    expect(thumbnail.image, isA<ResizeImage>());
+    await tester.tap(cloud);
     await tester.pumpAndSettle();
     expect(find.text('Preview'), findsOneWidget);
+    final fullSize = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(InteractiveViewer),
+        matching: find.byType(Image),
+      ),
+    );
+    expect(fullSize.image, const AssetImage('assets/images/intro/cloud.png'));
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Preview'), findsNothing);
