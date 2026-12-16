@@ -5,6 +5,7 @@ abstract final class LoratoneEntryColors {
   static const paper = Color(0xFFF7F8FC);
   static const desktop = Color(0xFFFAF9F6);
   static const surface = Colors.white;
+  static const launchText = Colors.black;
   static const ink = Color(0xFF161A2E);
   static const inkMuted = Color.fromRGBO(22, 26, 46, 0.72);
   static const blue = Color(0xFF3451E0);

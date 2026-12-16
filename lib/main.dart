@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'src/app.dart';
 import 'src/core/resilient_cache_manager.dart';
 import 'src/core/widgets/gate_lockout.dart';
+import 'src/core/widgets/launch_splash.dart';
 import 'src/data/analytics_repository.dart';
 import 'src/data/providers.dart';
 import 'src/features/child/data/child_profile_providers.dart';
@@ -14,6 +15,10 @@ import 'src/features/child/data/child_profile_providers.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   usePathUrlStrategy();
+  runApp(LaunchSplash(app: _initializeApp()));
+}
+
+Future<Widget> _initializeApp() async {
   await dotenv.load(fileName: '.env.client');
 
   await Supabase.initialize(
@@ -31,15 +36,13 @@ Future<void> main() async {
 
   final anonId = await loadAnonId();
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        anonIdProvider.overrideWithValue(anonId),
-        currentChildProfileIdProvider.overrideWith(
-          (ref) => ref.watch(activeChildProfileIdProvider),
-        ),
-      ],
-      child: const StoriaApp(),
-    ),
+  return ProviderScope(
+    overrides: [
+      anonIdProvider.overrideWithValue(anonId),
+      currentChildProfileIdProvider.overrideWith(
+        (ref) => ref.watch(activeChildProfileIdProvider),
+      ),
+    ],
+    child: const StoriaApp(),
   );
 }
