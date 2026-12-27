@@ -20,6 +20,33 @@ class WordTimestamp {
   }
 }
 
+/// Where one word sits when the lettering is part of the picture, in % of the
+/// picture. Turned by the element's rotation around its own top-left corner.
+class ArtWord {
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  const ArtWord({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  factory ArtWord.fromJson(Map<String, dynamic> json) {
+    double percent(String key) =>
+        ((json[key] as num?)?.toDouble() ?? 0).clamp(0, 100).toDouble();
+    return ArtWord(
+      x: percent('x'),
+      y: percent('y'),
+      width: percent('width'),
+      height: percent('height'),
+    );
+  }
+}
+
 class TextElement {
   final String id;
   final String text;
@@ -35,6 +62,10 @@ class TextElement {
   final TextShadow? shadow;
   final TextBackground? background;
 
+  /// Set when [text] is already drawn in the picture: one entry per word, in
+  /// order. The reader then draws only highlights and tap targets, no text.
+  final List<ArtWord>? artWords;
+
   const TextElement({
     required this.id,
     required this.text,
@@ -49,6 +80,7 @@ class TextElement {
     required this.rotation,
     this.shadow,
     this.background,
+    this.artWords,
   });
 
   factory TextElement.fromJson(Map<String, dynamic> json) {
@@ -82,6 +114,14 @@ class TextElement {
       background: json['background'] is Map<String, dynamic>
           ? TextBackground.fromJson(json['background'] as Map<String, dynamic>)
           : null,
+      artWords: switch (json['artWords']) {
+        final List<dynamic> words when words.isNotEmpty =>
+          words
+              .whereType<Map<String, dynamic>>()
+              .map(ArtWord.fromJson)
+              .toList(),
+        _ => null,
+      },
     );
   }
 }

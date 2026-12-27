@@ -27,6 +27,7 @@ class OverlayElementFrame {
     required this.tokens,
     required this.index,
     this.background,
+    this.isArt = false,
   });
 
   final double left;
@@ -38,6 +39,9 @@ class OverlayElementFrame {
   final OverlayTextBackgroundFrame? background;
   final List<OverlayTokenFrame> tokens;
   final int index;
+
+  /// The words are drawn in the picture: show highlights only, never the text.
+  final bool isArt;
 }
 
 @immutable
@@ -50,6 +54,8 @@ class OverlayTokenFrame {
     this.isTapped = false,
     this.pronunciationHighlightParts = const [],
     this.activePronunciationHighlightPartIndex,
+    this.artRect,
+    this.artHighlight,
   });
 
   final String raw;
@@ -59,6 +65,12 @@ class OverlayTokenFrame {
   final bool isTapped;
   final List<PronunciationHighlightPart> pronunciationHighlightParts;
   final int? activePronunciationHighlightPartIndex;
+
+  /// Where the drawn word sits on the picture, before the element's rotation.
+  final Rect? artRect;
+
+  /// Marker colour for a drawn word right now; null when it isn't highlighted.
+  final Color? artHighlight;
 }
 
 @immutable
