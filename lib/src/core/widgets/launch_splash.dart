@@ -22,7 +22,7 @@ class LaunchSplash extends StatefulWidget {
 
   final Future<Widget> app;
   final LaunchChime? chime;
-  static const sound = 'assets/audio/sfx/loratone_chime.mp3';
+  static const sound = 'assets/audio/sfx/loratone_chime_v2.mp3';
   final Future<void>? firstFrame;
   // Keep the full letter sequence, smile and final upward glance.
   static const playback = Duration(milliseconds: 2600);
@@ -44,6 +44,7 @@ class _LaunchSplashState extends State<LaunchSplash>
   bool _finished = false;
   bool _removed = false;
   int _pending = 0;
+  Timer? _finalHold;
   Timer? _deadline;
   bool _timedOut = false;
 
@@ -136,20 +137,27 @@ class _LaunchSplashState extends State<LaunchSplash>
     if (!_audioCued && moving < const Duration(milliseconds: 120)) {
       unawaited(_cueChime());
     }
-    _progress.value =
-        (moving.inMicroseconds / LaunchSplash.playback.inMicroseconds).clamp(
-          0.0,
-          1.0,
-        );
-    if (!_paintDestination && _progress.value >= .8) {
-      // Paint the next route during the still smile at the end.
-      setState(() => _paintDestination = true);
-    }
-    if (_progress.value == 1) {
+    final progress =
+        moving.inMicroseconds / LaunchSplash.playback.inMicroseconds;
+    if (progress >= .8) {
+      // The eyes settle at frame 121 of 156. The remaining pose is static:
+      // paint the destination and let the chime finish without driving frames.
       _ticker.stop();
-      unawaited(_closeChime());
-      setState(() => _finished = true);
+      _progress.value = 1;
+      setState(() => _paintDestination = true);
+      _finalHold = Timer(LaunchSplash.playback - moving, () {
+        unawaited(_closeChime());
+        setState(() => _finished = true);
+      });
+      return;
     }
+
+    // A 120 Hz screen can request the same 60 fps Lottie frame twice.
+    // Quantize before notifying the widget instead of rebuilding it twice.
+    _progress.value = _logo!.roundProgress(
+      progress,
+      frameRate: FrameRate.composition,
+    );
   }
 
   void _pendingChanged(int delta) {
@@ -162,6 +170,7 @@ class _LaunchSplashState extends State<LaunchSplash>
 
   @override
   void dispose() {
+    _finalHold?.cancel();
     _deadline?.cancel();
     unawaited(_closeChime());
     _ticker.dispose();
@@ -232,6 +241,7 @@ class _LaunchSplashState extends State<LaunchSplash>
                                   children: [
                                     Lottie(
                                       composition: _logo!,
+                                      frameRate: FrameRate.max,
                                       controller: reduceMotion
                                           ? const AlwaysStoppedAnimation(1.0)
                                           : _animation,

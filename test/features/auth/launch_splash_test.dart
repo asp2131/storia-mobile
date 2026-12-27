@@ -38,7 +38,7 @@ void main() {
       expect(sound.plays, 0);
       await frames(tester, 15);
       expect(sound.plays, 1);
-      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      await frames(tester, 190);
       expect(sound.plays, 1);
       expect(sound.closes, 1);
       expect(find.byWidget(destination), findsOneWidget);
@@ -58,7 +58,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     expect(sound.closes, 1);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    await frames(tester, 180);
     expect(sound.plays, 1);
     expect(sound.closes, 1);
   });
@@ -103,6 +103,9 @@ void main() {
       await frames(tester, 68);
       expect(find.byWidget(destination), findsOneWidget);
       expect(find.byType(Lottie), findsOneWidget);
+      // A timer holds the still pose without scheduling more animation frames.
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pump(const Duration(milliseconds: 340));
       // With services ready the splash should release input within 3.3s.
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
       expect(
@@ -115,6 +118,27 @@ void main() {
       expect(taps, 1);
     },
   );
+
+  testWidgets('high refresh screens only publish distinct logo frames', (
+    tester,
+  ) async {
+    await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
+    await tester.pumpWidget(LaunchSplash(app: Future.value(destination)));
+    await tester.pump();
+    await tester.pump();
+    final animation = tester.widget<Lottie>(find.byType(Lottie)).controller!;
+    var updates = 0;
+    animation.addListener(() => updates++);
+    for (var i = 0; i < 300; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    expect(updates, inInclusiveRange(123, 125));
+    expect(animation.value, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.byType(Lottie), findsNothing);
+  });
 
   testWidgets('native launch and a stalled frame cannot skip the reveal', (
     tester,
@@ -136,6 +160,7 @@ void main() {
     final before = progress();
     await tester.pump(const Duration(seconds: 3));
     expect(progress() - before, lessThan(.02));
+    await frames(tester, 145);
     await tester.pumpAndSettle(const Duration(milliseconds: 16));
     expect(find.byType(Lottie), findsNothing);
   });
@@ -178,7 +203,7 @@ void main() {
     await tester.runAsync(() => AssetLottie(LaunchSplash.asset).load());
     final app = Completer<Widget>();
     await tester.pumpWidget(LaunchSplash(app: app.future));
-    await tester.pumpAndSettle();
+    await frames(tester, 185);
     expect(tester.widget<Lottie>(find.byType(Lottie)).controller!.value, 1);
     app.complete(destination);
     await tester.pumpAndSettle();

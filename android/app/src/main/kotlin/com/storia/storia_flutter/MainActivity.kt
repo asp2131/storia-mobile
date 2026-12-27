@@ -34,7 +34,7 @@ class MainActivity : FlutterActivity() {
                 playWhenReady()
             }
             val key = FlutterInjector.instance().flutterLoader()
-                .getLookupKeyForAsset("assets/audio/sfx/loratone_chime.mp3")
+                .getLookupKeyForAsset("assets/audio/sfx/loratone_chime_v2.mp3")
             sample = assets.openFd(key).use { sounds.load(it, 1) }
             if (sample == 0) releaseChime()
         } catch (e: Exception) {

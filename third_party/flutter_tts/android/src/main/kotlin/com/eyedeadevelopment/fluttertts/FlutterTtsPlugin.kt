@@ -71,7 +71,6 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
         methodChannel!!.setMethodCallHandler(this)
         handler = Handler(Looper.getMainLooper())
         bundle = Bundle()
-        tts = TextToSpeech(context, onInitListenerWithoutCallback)
     }
 
     /** Android Plugin APIs  */
@@ -80,8 +79,13 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        stop()
-        tts!!.shutdown()
+        if (tts != null) {
+            stop()
+            tts?.shutdown()
+        }
+        tts = null
+        ttsStatus = null
+        pendingMethodCalls.clear()
         context = null
         methodChannel!!.setMethodCallHandler(null)
         methodChannel = null
@@ -247,15 +251,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
     private val onInitListenerWithoutCallback: TextToSpeech.OnInitListener =
         TextToSpeech.OnInitListener { status ->
-            // Handle pending method calls (sent while TTS was initializing)
-            synchronized(this@FlutterTtsPlugin) {
-                ttsStatus = status
-                for (call in pendingMethodCalls) {
-                    call.run()
-                }
-                pendingMethodCalls.clear()
-            }
-
+            if (tts == null) return@OnInitListener
             if (status == TextToSpeech.SUCCESS) {
                 tts!!.setOnUtteranceProgressListener(utteranceProgressListener)
                 try {
@@ -271,12 +267,29 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
             } else {
                 Log.e(tag, "Failed to initialize TextToSpeech with status: $status")
             }
+
+            // Apply the default voice before replaying the caller's overrides.
+            synchronized(this@FlutterTtsPlugin) {
+                ttsStatus = status
+                val queued = pendingMethodCalls.toList()
+                pendingMethodCalls.clear()
+                for (call in queued) call.run()
+            }
         }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         // If TTS is still loading
         synchronized(this@FlutterTtsPlugin) {
             if (ttsStatus == null) {
+                // The splash uses recorded audio. Bind the speech service only
+                // when a feature first requests it.
+                if (tts == null) {
+                    tts = TextToSpeech(context) { status ->
+                        // Even a synchronous initialization failure must wait
+                        // until the engine is assigned and the call queued.
+                        handler?.post { onInitListenerWithoutCallback.onInit(status) }
+                    }
+                }
                 // Suspend method call until the TTS engine is ready
                 val suspendedCall = Runnable { onMethodCall(call, result) }
                 pendingMethodCalls.add(suspendedCall)
