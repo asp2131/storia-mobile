@@ -21,6 +21,12 @@ abstract interface class OverlayLayoutEngine {
 class OverlayLayoutEngineImpl implements OverlayLayoutEngine {
   const OverlayLayoutEngineImpl();
 
+  // Markers for drawn words. They are multiplied into the picture, so they are
+  // opaque and light: ink stays black, paper takes the colour.
+  static const _artNarrated = Color(0xFFD4EDBC);
+  static const _artSpoken = Color(0xFFFFD54F);
+  static const _artTapped = Color(0xFFC4B5FD);
+
   @override
   OverlayFrame build({
     required TextOverlayConfig overlay,
@@ -74,6 +80,8 @@ class OverlayLayoutEngineImpl implements OverlayLayoutEngine {
         r'\s+|\S+',
       ).allMatches(element.text).map((m) => m.group(0) ?? '').toList();
 
+      final artWords = element.artWords;
+      var artCursor = 0;
       final tokenFrames = <OverlayTokenFrame>[];
       for (final token in tokenStrings) {
         final isWord = token.trim().isNotEmpty;
@@ -115,10 +123,31 @@ class OverlayLayoutEngineImpl implements OverlayLayoutEngine {
               )
             : baseStyle;
 
+        // A word with no drawn position (the text was edited after reading the
+        // picture) simply gets no highlight.
+        final artWord = artWords != null && artCursor < artWords.length
+            ? artWords[artCursor++]
+            : null;
+
         tokenFrames.add(
           OverlayTokenFrame(
             raw: token,
             isWord: true,
+            artRect: artWord == null
+                ? null
+                : Rect.fromLTWH(
+                    (artWord.x / 100) * imageSize.width,
+                    (artWord.y / 100) * imageSize.height,
+                    (artWord.width / 100) * imageSize.width,
+                    (artWord.height / 100) * imageSize.height,
+                  ),
+            artHighlight: isTapped
+                ? _artTapped
+                : isSpoken
+                ? _artSpoken
+                : isNarrationHighlighted
+                ? _artNarrated
+                : null,
             style: style,
             globalWordIndex: globalIndex,
             isTapped: isTapped,
@@ -157,6 +186,7 @@ class OverlayLayoutEngineImpl implements OverlayLayoutEngine {
           background: background,
           tokens: tokenFrames,
           index: i,
+          isArt: artWords != null,
         ),
       );
     }

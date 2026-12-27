@@ -22,6 +22,8 @@ class OverlayTextElement extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (element.isArt) return _buildArtWords();
+
     final content = RichText(
       textAlign: element.textAlign,
       text: TextSpan(
@@ -75,6 +77,32 @@ class OverlayTextElement extends StatelessWidget {
     );
   }
 
+  /// The lettering is part of the picture: mark the active word where it is
+  /// drawn, and keep every word tappable.
+  Widget _buildArtWords() {
+    return Positioned.fill(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final token in element.tokens)
+            if (token.artRect case final rect?)
+              Positioned.fromRect(
+                rect: rect,
+                child: Transform.rotate(
+                  angle: element.rotationRadians,
+                  alignment: Alignment.topLeft,
+                  child: _ArtWord(
+                    token: token,
+                    onTap: onWordTap,
+                    onLongPress: onWordLongPress,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
   List<InlineSpan> _buildSpans(List<OverlayTokenFrame> tokens) {
     final spans = <InlineSpan>[];
 
@@ -118,6 +146,47 @@ class OverlayTextElement extends StatelessWidget {
     }
 
     return spans;
+  }
+}
+
+class _ArtWord extends StatelessWidget {
+  const _ArtWord({required this.token, this.onTap, this.onLongPress});
+
+  final OverlayTokenFrame token;
+  final void Function(String word, int globalIndex)? onTap;
+  final void Function(String word, int globalIndex)? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = token.artHighlight;
+    final Widget marker = highlight == null
+        ? const SizedBox.expand()
+        // Multiply into what is already painted, like a highlighter pen: a
+        // plain translucent box would grey out the drawn letters.
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: BackdropFilter(
+              filter: ColorFilter.mode(highlight, BlendMode.multiply),
+              child: const SizedBox.expand(),
+            ),
+          );
+
+    final index = token.globalWordIndex;
+    final tap = onTap;
+    if (tap == null || index == null) {
+      return Semantics(label: token.raw, child: marker);
+    }
+    return Semantics(
+      label: token.raw,
+      button: true,
+      child: GestureDetector(
+        key: ValueKey('reader-art-word-$index'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => tap(token.raw, index),
+        onLongPress: () => onLongPress?.call(token.raw, index),
+        child: marker,
+      ),
+    );
   }
 }
 
